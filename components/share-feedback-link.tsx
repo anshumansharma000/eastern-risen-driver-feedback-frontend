@@ -1,5 +1,6 @@
 "use client";
 
+import { DeliveryOptions, FeedbackGroup } from "./whatsapp-messaging";
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { EngagementStatus, FeedbackLink } from "@/lib/contracts";
@@ -76,7 +77,7 @@ export function FeedbackCollectionControls({ engagementId, audience, status, chi
       {error && <ErrorAlert {...error} />}
       {!loading && !details && <button className="button button-secondary" onClick={() => setLoadVersion(value => value + 1)}>Retry collection mode</button>}
     </div>
-    <fieldset className="feedback-sharing-actions" disabled={loading || !details} aria-label="Share passenger feedback">{children}</fieldset>
+    <fieldset className="feedback-sharing-actions" disabled={loading || !details} aria-label="Share passenger feedback"><FeedbackGroup.Provider value={details?.allowMultipleSubmissions ?? false}>{children}</FeedbackGroup.Provider></fieldset>
   </div>;
 }
 
@@ -157,9 +158,9 @@ export function ShareFeedbackOnWhatsAppAction({ engagementId, audience = "admin"
   }
 
   return <div className="whatsapp-share">
-    <button className="button button-secondary whatsapp-button" type="button" disabled={missing || loading} aria-describedby={missing ? helpId : undefined} aria-label="Share feedback on WhatsApp" onClick={() => void share()}>
+    <DeliveryOptions engagement={engagementId} phone={audience==="admin"?passengerPhone:null} manual={<button className="button button-secondary whatsapp-button" type="button" disabled={missing || loading} aria-describedby={missing ? helpId : undefined} aria-label="Share feedback on WhatsApp" onClick={() => void share()}>
       {loading ? "Opening…" : <>Share with <WhatsAppLogo /></>}
-    </button>
+    </button>}/>
     {missing && <small id={helpId}>{MISSING_PASSENGER_PHONE_MESSAGE} {editHref && <Link className="text-link" href={editHref}>Add phone number</Link>}</small>}
     {error && <ErrorAlert {...error} />}
     {opened && !error && <small className="share-link-status" role="status">WhatsApp opened. Review the message, then press Send in WhatsApp.</small>}

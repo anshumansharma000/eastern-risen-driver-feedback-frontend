@@ -45,3 +45,6 @@ next-env.d.ts
 
 # Keep project documentation local. This matches Markdown files recursively.
 *.md
+
+# Local cross-repository handoff files
+/backend-patches/

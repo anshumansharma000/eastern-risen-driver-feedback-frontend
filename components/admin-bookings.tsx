@@ -1,5 +1,6 @@
 "use client";
 
+import { BookingMessaging } from "./whatsapp-messaging";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -65,7 +66,8 @@ function BookingForm({mode,booking}:{mode:"create"|"edit";booking?:Booking}) {
   return <><Link className="text-link feedback-back" href={booking?`/admin/bookings/detail?bookingId=${encodeURIComponent(booking.id)}`:"/admin/bookings"}>← {booking?"Back to booking":"Back to bookings"}</Link><div className="page-header"><div><p className="eyebrow">{mode==="create"?"New engagement":"Booking management"}</p><h1>{mode==="create"?"Create booking":`Edit ${booking!.bookingReference}`}</h1><p>Set the overall passenger engagement period. Trips must remain inside this window.</p></div></div><form className="card card-pad booking-form" onSubmit={submit} noValidate>{error&&<ErrorAlert {...error}/>}<FormErrorSummary errors={backendSummary}/><div className="grid-2"><Field name="bookingReference" label="Booking reference" maxLength={100} defaultValue={booking?.bookingReference} error={backendFields.bookingReference}/><Field name="passengerName" label="Passenger name" maxLength={200} defaultValue={booking?.passengerName} error={backendFields.passengerName}/></div><div className="grid-2"><Field name="tourName" label="Tour name" required={false} maxLength={TOUR_NAME_MAX_LENGTH} defaultValue={booking?.tourName??""} error={metadataError.tourName||backendFields.tourName}/><Field name="fileNumber" label="File number" required={false} maxLength={FILE_NUMBER_MAX_LENGTH} defaultValue={booking?.fileNumber??""} error={metadataError.fileNumber||backendFields.fileNumber}/></div><PhoneInput name="passengerPhone" label="WhatsApp number" defaultValue={booking?.passengerPhone||""} error={phoneError}/><div className="grid-2"><Field name="startsAt" label="Booking starts" type="datetime-local" defaultValue={booking?localDateTime(booking.startsAt):undefined} error={backendFields.startsAt}/><Field name="endsAt" label="Booking ends" type="datetime-local" defaultValue={booking?localDateTime(booking.endsAt):undefined} error={periodError||backendFields.endsAt}/></div><div className="field"><label htmlFor="notes">Notes (optional)</label><textarea className="textarea" id="notes" name="notes" maxLength={2000} defaultValue={booking?.notes||""} aria-invalid={Boolean(backendFields.notes)} aria-describedby={backendFields.notes?"notes-error":undefined}/>{backendFields.notes&&<small className="field-error" id="notes-error">{backendFields.notes}</small>}</div><div className="dialog-actions"><Link className="button button-secondary" href={booking?`/admin/bookings/detail?bookingId=${encodeURIComponent(booking.id)}`:"/admin/bookings"}>Cancel</Link><button className="button" disabled={busy}>{busy?"Saving…":mode==="create"?"Create booking":"Save changes"}</button></div></form></>;
 }
 
-export function BookingDetailRoute() {
+export function BookingDetailRoute() { return <BookingMessaging><BookingDetails/></BookingMessaging>; }
+function BookingDetails() {
   const id=useSearchParams().get("bookingId")?.trim();
   return id?<BookingDetailView key={id} bookingId={id}/>:<EmptyState title="Choose a booking">Open a booking from the list to view it.</EmptyState>;
 }
