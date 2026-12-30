@@ -25,7 +25,7 @@ import { copyFeedbackLink, feedbackLinkFromHandoff, feedbackLinkPath, formatFeed
 import { backendPassengerPhoneError, canonicalPassengerPhone, E164_ERROR, passengerPhoneError } from "../lib/booking-phone.ts";
 import { bookingMetadataErrors, bookingMetadataFromForm, FILE_NUMBER_MAX_LENGTH, optionalText, TOUR_NAME_MAX_LENGTH } from "../lib/booking-metadata.ts";
 import { buildE164, E164_PATTERN, optionalPhoneValue, parsePhoneValue, parsePhoneInput, PHONE_COUNTRIES, phoneError } from "../lib/phone.ts";
-import { buildWhatsAppFeedbackMessage, buildWhatsAppShareUrl, openAdminFeedbackOnWhatsApp, openFeedbackOnWhatsApp } from "../lib/whatsapp-feedback.ts";
+import { buildDriverTripMessage, buildWhatsAppFeedbackMessage, buildWhatsAppShareUrl, openAdminFeedbackOnWhatsApp, openFeedbackOnWhatsApp } from "../lib/whatsapp-feedback.ts";
 import { omitPhotoForOffline, PHOTO_ACCEPT, PHOTO_PRELIMINARY_MAX_BYTES, uploadDirectToR2, uploadPassengerPhoto, validatePhotoFile } from "../lib/photo-upload.ts";
 import { engagementCards } from "../lib/engagements.ts";
 import { createVehiclePayload, updateVehiclePayload, validateVehicleForm } from "../lib/vehicles.ts";
@@ -478,6 +478,14 @@ test("phone defaults are visible and legacy local numbers normalize to India", (
   assert.equal(malformed.invalidLegacy, true);
 });
 
+test("driver sharing keeps both names and the full private URL in the revised template", () => {
+  const link = "https://feedback.example/driver-booking/#token=abc-_123";
+  const message = buildDriverTripMessage("  Ravi\nSingh ", "  Mr. A & B  ", link);
+  const url = new URL(buildWhatsAppShareUrl("+12025550199", message));
+  assert.equal(url.searchParams.get("text"), `Hi Ravi Singh, your trip with Mr. A & B has started. Open this link to update your trip status ${link}. Use this link for further updates in this trip. Don't share the link with others.`);
+  assert.equal(url.hash, "");
+});
+
 test("WhatsApp feedback message preserves exact link and line breaks and URL uses digits-only phone", () => {
   const link = "https://feedback.example/feedback?token=opaque.value&next=%2Fquestions";
   const message = buildWhatsAppFeedbackMessage("Asha Singh", link);
@@ -566,10 +574,10 @@ test("WhatsApp UI prevents duplicate requests, exposes standard errors, and neve
   const share = readFileSync(new URL("../components/share-feedback-link.tsx", import.meta.url), "utf8");
   assert.match(share, /if \(requestInFlight\.current \|\| missing\) return/);
   assert.match(share, /requestInFlight\.current = true/);
-  assert.match(share, /disabled=\{missing \|\| loading\}/);
+  assert.match(share, /disabled=\{missing \|\| loading \|\| delivery\.loading\}/);
   assert.match(share, /<ErrorAlert \{\.\.\.error\} \/>/);
   assert.match(share, /WhatsApp opened\. Review the message, then press Send in WhatsApp\./);
-  assert.match(share, /Share with <WhatsAppLogo \/>/);
+  assert.match(share, /<WhatsAppLogo \/>\{loading \? "Opening…" : "Share with WhatsApp"\}/);
   assert.doesNotMatch(share, /message (?:sent|delivered)|successfully (?:sent|delivered)/i);
 });
 

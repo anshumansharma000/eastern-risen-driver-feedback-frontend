@@ -17,8 +17,19 @@ import {
 } from "@/lib/direct-whatsapp";
 import { Modal } from "./modal";
 
-const Settings = createContext<WhatsAppSettings | null>(null);
+// Undefined while loading, null when only manual sharing is available.
+const BookingMessagingSettings = createContext<WhatsAppSettings | null | undefined>(null);
 export const FeedbackGroup = createContext(false);
+
+export function useBookingDelivery() {
+  const settings = useContext(BookingMessagingSettings);
+  return {
+    loading: settings === undefined,
+    direct: Boolean(settings?.configured && settings.enabled && settings.mode === "direct"),
+    driverConfigured: settings?.driverConfigured === true,
+    sender: settings?.sender ?? null,
+  };
+}
 
 function useSettings() {
   const [settings, setSettings] = useState<WhatsAppSettings | null>(null);
@@ -39,8 +50,12 @@ function useSettings() {
 }
 
 export function BookingMessaging({ children }: { children: ReactNode }) {
-  const { settings } = useSettings();
-  return <Settings.Provider value={settings}>{children}</Settings.Provider>;
+  const { settings, unavailable } = useSettings();
+  return (
+    <BookingMessagingSettings.Provider value={unavailable ? null : settings ?? undefined}>
+      {children}
+    </BookingMessagingSettings.Provider>
+  );
 }
 
 export function WhatsAppPreferences() {
@@ -68,7 +83,8 @@ export function WhatsAppPreferences() {
   }
   return (
     <section className="card card-pad settings-form wa-settings">
-      <h2>WhatsApp feedback invitations</h2>
+      <h2>WhatsApp sharing</h2>
+      <p>This setting applies to passenger feedback and driver trip updates.</p>
       <p>
         {unavailable
           ? "Messaging settings unavailable. You can still share through WhatsApp."
@@ -76,7 +92,7 @@ export function WhatsAppPreferences() {
             ? "Checking sender…"
             : settings.configured
               ? `Twilio sender · ${settings.sender}`
-              : "Manual sharing is available. Configure the Twilio sender and both templates on the server to enable direct sending."}
+              : "Manual sharing is available. Configure the Twilio sender and feedback templates on the server to enable direct sending."}
       </p>
       {settings?.configured && (
         <>
@@ -89,9 +105,12 @@ export function WhatsAppPreferences() {
             />
             Enable direct sending for admins
           </label>
+          {settings.enabled && settings.mode === "direct" && !settings.driverConfigured && (
+            <small>Direct driver messages need a driver trip template on the server.</small>
+          )}
           {settings.enabled && (
             <label>
-              Default sending method
+              Sending method
               <select
                 disabled={saving}
                 value={settings.mode}
@@ -117,46 +136,7 @@ type Log = {
   error: string | null;
 };
 
-export function DeliveryOptions({
-  engagement,
-  phone,
-  manual,
-}: {
-  engagement: string;
-  phone: string | null | undefined;
-  manual: ReactNode;
-}) {
-  const settings = useContext(Settings);
-  const [open, setOpen] = useState(false);
-  if (!settings?.enabled || !phone) return manual;
-  const direct = (
-    <button
-      type="button"
-      className={
-        settings.mode === "direct" ? "button" : "button button-secondary"
-      }
-      onClick={() => setOpen(true)}
-    >
-      Send via Twilio
-    </button>
-  );
-  return (
-    <>
-      {settings.mode === "direct" ? direct : manual}
-      {settings.mode === "direct" ? manual : direct}
-      {open && (
-        <DeliveryDialog
-          engagement={engagement}
-          phone={phone}
-          sender={settings.sender}
-          close={() => setOpen(false)}
-        />
-      )}
-    </>
-  );
-}
-
-function DeliveryDialog({
+export function DeliveryDialog({
   engagement,
   phone,
   sender,
@@ -278,8 +258,7 @@ function DeliveryDialog({
           ))}
         </div>
         <small>
-          Check pending or unknown sends before using manual sharing. Close this
-          window to open WhatsApp.
+          Check delivery history before retrying a pending or unknown send.
         </small>
         <div>
           <strong>Recent sends</strong>{" "}

@@ -1,6 +1,6 @@
 "use client";
 
-import { DeliveryOptions, FeedbackGroup } from "./whatsapp-messaging";
+import { useBookingDelivery, DeliveryDialog, FeedbackGroup } from "./whatsapp-messaging";
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { EngagementStatus, FeedbackLink } from "@/lib/contracts";
@@ -126,7 +126,7 @@ export function ShareFeedbackLinkAction({ engagementId, audience }: { engagement
   </>;
 }
 
-function WhatsAppLogo() {
+export function WhatsAppLogo() {
   return <svg className="whatsapp-logo" aria-hidden="true" viewBox="0 0 24 24"><path d="M20.5 3.5A11.8 11.8 0 0 0 12.1 0C5.6 0 .3 5.3.3 11.8c0 2.1.5 4.1 1.6 5.9L.2 24l6.4-1.7a11.8 11.8 0 0 0 5.6 1.4h.1c6.5 0 11.7-5.3 11.7-11.8 0-3.2-1.2-6.1-3.5-8.4Zm-8.3 18.2c-1.7 0-3.5-.5-5-1.4l-.4-.2-3.8 1 1-3.7-.2-.4a9.8 9.8 0 1 1 8.4 4.7Zm5.4-7.3c-.3-.2-1.8-.9-2.1-1-.3-.1-.5-.2-.7.2-.2.3-.8 1-.9 1.2-.2.2-.3.2-.6.1-1.7-.8-2.8-1.5-3.9-3.4-.3-.5.3-.5.8-1.6.1-.2 0-.4 0-.6l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.6.1-.9.4-.3.4-1.2 1.2-1.2 2.9s1.2 3.3 1.4 3.5c.2.2 2.4 3.7 5.9 5.2.8.4 1.5.6 2 .7.8.3 1.6.2 2.2.1.7-.1 1.8-.7 2-1.4.3-.7.3-1.3.2-1.4-.1-.1-.3-.2-.6-.4Z"/></svg>;
 }
 
@@ -135,7 +135,10 @@ export function ShareFeedbackOnWhatsAppAction({ engagementId, audience = "admin"
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Notice>(null);
   const [opened, setOpened] = useState(false);
-  const missing = passengerPhone === null;
+  const delivery = useBookingDelivery();
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const missing = audience === "admin" && !passengerPhone;
+  const direct = audience === "admin" && delivery.direct;
   const helpId = `whatsapp-share-help-${engagementId}`;
 
   async function share() {
@@ -158,9 +161,24 @@ export function ShareFeedbackOnWhatsAppAction({ engagementId, audience = "admin"
   }
 
   return <div className="whatsapp-share">
-    <DeliveryOptions engagement={engagementId} phone={audience==="admin"?passengerPhone:null} manual={<button className="button button-secondary whatsapp-button" type="button" disabled={missing || loading} aria-describedby={missing ? helpId : undefined} aria-label="Share feedback on WhatsApp" onClick={() => void share()}>
-      {loading ? "Opening…" : <>Share with <WhatsAppLogo /></>}
-    </button>}/>
+    <button
+      className="button button-secondary whatsapp-button"
+      type="button"
+      disabled={missing || loading || delivery.loading}
+      aria-describedby={missing ? helpId : undefined}
+      aria-label="Share with WhatsApp"
+      onClick={() => direct ? setDialogOpen(true) : void share()}
+    >
+      <WhatsAppLogo />{loading ? "Opening…" : "Share with WhatsApp"}
+    </button>
+    {dialogOpen && direct && passengerPhone && (
+      <DeliveryDialog
+        engagement={engagementId}
+        phone={passengerPhone}
+        sender={delivery.sender}
+        close={() => setDialogOpen(false)}
+      />
+    )}
     {missing && <small id={helpId}>{MISSING_PASSENGER_PHONE_MESSAGE} {editHref && <Link className="text-link" href={editHref}>Add phone number</Link>}</small>}
     {error && <ErrorAlert {...error} />}
     {opened && !error && <small className="share-link-status" role="status">WhatsApp opened. Review the message, then press Send in WhatsApp.</small>}

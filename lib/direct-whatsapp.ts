@@ -3,6 +3,7 @@ import { E164_PATTERN } from "./phone.ts";
 
 export type WhatsAppSettings = {
   configured: boolean;
+  driverConfigured?: boolean;
   enabled: boolean;
   mode: "manual" | "direct";
   sender: string | null;

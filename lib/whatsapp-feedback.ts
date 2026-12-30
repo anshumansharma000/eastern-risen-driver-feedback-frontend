@@ -9,6 +9,12 @@ export function buildWhatsAppFeedbackMessage(recipientName: string, feedbackLink
   return `Hi ${recipientName},\n\nThank you for travelling with us. We would appreciate your feedback about your recent trip.\n\nShare your feedback here: ${feedbackLink}`;
 }
 
+export function buildDriverTripMessage(driverName: string, passengerName: string, link: string): string {
+  const driver = driverName.replace(/\s+/g, " ").trim() || "there";
+  const passenger = passengerName.replace(/\s+/g, " ").trim() || "your passenger";
+  return `Hi ${driver}, your trip with ${passenger} has started. Open this link to update your trip status ${link}. Use this link for further updates in this trip. Don't share the link with others.`;
+}
+
 export function buildWhatsAppShareUrl(phone: string, message: string): string {
   const waNumber = phone.replace(/\D/g, "");
   return `https://wa.me/${waNumber ? waNumber : ""}?text=${encodeURIComponent(message)}`;

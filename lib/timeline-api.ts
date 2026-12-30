@@ -65,6 +65,15 @@ export const adminTimeline = {
         expiresAt?: string;
         regenerate?: boolean;
     } = {}) => adminData<IssuedDriverLink>(`/bookings/${enc(booking)}/drivers/${enc(driver)}/link`, { method: 'POST', body: JSON.stringify(body) }),
+    sendWhatsApp: (booking: string, driver: string, body: {
+        requestId: string;
+        phone: string;
+        consent: true;
+        expiresAt?: string;
+    }) => adminData<{ status: string; duplicate: boolean }>(
+        `/bookings/${enc(booking)}/drivers/${enc(driver)}/send-whatsapp`,
+        { method: 'POST', body: JSON.stringify(body) },
+    ),
     revoke: (booking: string, driver: string) => apiRequest<void>(adminBase + `/bookings/${enc(booking)}/drivers/${enc(driver)}/link`, { method: 'DELETE', cache: 'no-store' }),
     progress: (id: string, status: Exclude<OperationalStatus, 'UNKNOWN'>, reason: string) => adminData<{
         tripId: string;

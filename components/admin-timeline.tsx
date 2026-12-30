@@ -2,9 +2,14 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { ApiError } from "@/lib/api";
+import { ApiError, getData } from "@/lib/api";
+import { accountPaths } from "@/lib/account-api";
+import { E164_PATTERN } from "@/lib/phone";
+import { buildDriverTripMessage, buildWhatsAppShareUrl } from "@/lib/whatsapp-feedback";
+import { useBookingDelivery } from "./whatsapp-messaging";
+import { WhatsAppLogo } from "./share-feedback-link";
 import { adminTimeline } from "@/lib/timeline-api";
-import type { BookingDetail } from "@/lib/contracts";
+import type { AdminDriver, BookingDetail } from "@/lib/contracts";
 import type { IssuedDriverLink, OperationalStatus, TripOverviewRow } from "@/lib/timeline-types";
 import { historyLabels, progressLabels, timelineError, validateExpiry } from "@/lib/timeline-rules";
 import { formatDateTime, formatTripRange } from "@/lib/timeline-time";
@@ -95,53 +100,188 @@ export function AdminBookingTimeline({booking,enabled=true}:{booking:BookingDeta
     <AdminOperationalOverview bookingId={booking.id} active={booking.status==="ACTIVE"} enabled={enabled}/>
     <div className="booking-updates-grid">
       <TimelineFeed key={booking.id} load={events} photo={adminTimeline.photo} refreshKey={refreshKey} routes={routes} active={enabled}/>
-      <aside className="driver-access-section" aria-label="Driver booking access"><p className="eyebrow">Driver access</p><h2 className="section-title">Driver booking links</h2><p className="timeline-meta">Share access to this booking’s assigned trips. Refresh links after an assignment changes or a trip is reopened.</p>
+      <aside className="driver-access-section" aria-label="Driver booking access"><p className="eyebrow">Driver access</p><h2 className="section-title">Driver booking links</h2><p className="timeline-meta">Share access to this booking’s assigned trips. Refresh links after an assignment changes or a trip is reopened. If a driver’s number changes, regenerate the link before sharing.</p>
         {!drivers.length&&<p>No currently assigned drivers.</p>}
-        {drivers.map(driver=><DriverLinkControls key={driver.id} bookingId={booking.id} driverId={driver.id} name={driver.displayName} endsAt={booking.endsAt} active={booking.status==="ACTIVE"||booking.status==="COMPLETED"}/>)}
+        {drivers.map(driver=><DriverLinkControls key={`${booking.id}:${driver.id}`} bookingId={booking.id} driverId={driver.id} name={driver.displayName} passengerName={booking.passengerName} endsAt={booking.endsAt} active={booking.status==="ACTIVE"||booking.status==="COMPLETED"}/>)}
       </aside>
     </div>
   </section>;
 }
 
-function DriverLinkControls({bookingId,driverId,name,endsAt,active}:{bookingId:string;driverId:string;name:string;endsAt:string;active:boolean}) {
+function DriverLinkControls({bookingId,driverId,name,passengerName,endsAt,active}:{bookingId:string;driverId:string;name:string;passengerName:string;endsAt:string;active:boolean}) {
   const [link,setLink]=useState<IssuedDriverLink|null>(null);
   const [expiry,setExpiry]=useState("");
   const [error,setError]=useState("");
   const [message,setMessage]=useState("");
-  const [busy,setBusy]=useState(false);
+  const [operation, setOperation] = useState<"access" | "share" | "send" | null>(null);
+  const busy = operation !== null;
   const [advanced,setAdvanced]=useState(false);
   const [confirmation,setConfirmation]=useState<"regenerate"|"revoke"|null>(null);
-  async function issue(regenerate=false,extend=false) {
-    if(busy)return;
-    const date=expiry?new Date(expiry):null;
-    if(date&&Number.isNaN(date.getTime())){setConfirmation(null);setError("Choose a valid expiry date.");return}
-    const iso=date?.toISOString();
-    if((extend||Date.parse(endsAt)+86400000<=Date.now())&&!iso){setConfirmation(null);setAdvanced(true);setError("Choose a future expiry below before creating or extending access.");return}
-    if(iso&&!validateExpiry(iso,endsAt)){setConfirmation(null);setAdvanced(true);setError("Choose a future expiry within 30 days after the later of booking end or now.");return}
-    setBusy(true);setError("");setMessage("");
-    try {setLink(await adminTimeline.link(bookingId,driverId,{...(iso?{expiresAt:iso}:{}),...(regenerate?{regenerate:true}:{})}));setConfirmation(null);setMessage("Access is ready. Copy the link to share it manually.")}
-    catch(error){setConfirmation(null);setError(timelineError(error))}
-    finally{setBusy(false)}
+  const delivery = useBookingDelivery();
+  const [recipient, setRecipient] = useState<string | null>(null);
+  const [consent, setConsent] = useState(false);
+  const sending = useRef(false);
+  const pendingShare = useRef<AbortController | null>(null);
+  useEffect(() => () => pendingShare.current?.abort(), [active]);
+
+  function accessOptions(extend = false) {
+    const date = expiry ? new Date(expiry) : null;
+    if (date && Number.isNaN(date.getTime())) {
+      setAdvanced(true);
+      throw new Error("Choose a valid expiry date.");
+    }
+    const expiresAt = date?.toISOString();
+    if ((extend || Date.parse(endsAt) + 86400000 <= Date.now()) && !expiresAt) {
+      setAdvanced(true);
+      throw new Error("Choose a future expiry below before creating or extending access.");
+    }
+    if (expiresAt && !validateExpiry(expiresAt, endsAt)) {
+      setAdvanced(true);
+      throw new Error("Choose a future expiry within 30 days after the later of booking end or now.");
+    }
+    return expiresAt ? { expiresAt } : {};
   }
+
+  async function issue(regenerate = false, extend = false) {
+    if (busy || !active) return;
+    setOperation("access"); setError(""); setMessage("");
+    try {
+      const options = accessOptions(extend);
+      setLink(await adminTimeline.link(bookingId, driverId, { ...options, ...(regenerate ? { regenerate: true } : {}) }));
+      setMessage("Access is ready. Share with WhatsApp or copy the link.");
+    } catch (error) {
+      setError(timelineError(error));
+    } finally {
+      setConfirmation(null); setOperation(null);
+    }
+  }
+
+  async function share() {
+    if (!active || busy || delivery.loading || pendingShare.current) return;
+    setError(""); setMessage("");
+    const controller = new AbortController();
+    pendingShare.current = controller;
+    setOperation("share");
+    let popup: Window | null = null;
+    try {
+      const options = accessOptions();
+      if (delivery.direct && !delivery.driverConfigured) {
+        setError("The Twilio driver template is not configured. Check WhatsApp settings or choose manual sharing.");
+        return;
+      }
+      // Open within the click event so browsers allow the new tab.
+      if (!delivery.direct) {
+        popup = window.open("", "_blank");
+        if (popup) popup.opener = null;
+      }
+      const driver = await getData<AdminDriver>(accountPaths.driverDetail(driverId), {
+        cache: "no-store", signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      if (driver.id !== driverId || !driver.phone || !E164_PATTERN.test(driver.phone)) {
+        setError("Add a valid WhatsApp number to this driver’s profile before sharing.");
+        return;
+      }
+      if (delivery.direct) {
+        setConsent(false);
+        setRecipient(driver.phone);
+        return;
+      }
+      const issued = await adminTimeline.link(bookingId, driverId, options);
+      if (controller.signal.aborted) return;
+      if (issued.bookingId !== bookingId || issued.driverId !== driverId || !issued.link) {
+        setError("Could not verify the driver link. Refresh the booking and try again.");
+        return;
+      }
+      setLink(issued);
+      const text = buildDriverTripMessage(driver.displayName, passengerName, issued.link);
+      const url = buildWhatsAppShareUrl(driver.phone, text);
+      if (!popup) window.location.assign(url);
+      else if (popup.closed) return;
+      else popup.location.href = url;
+      popup = null;
+      setMessage("WhatsApp opened. Review the message, then press Send in WhatsApp.");
+    } catch (error) {
+      if (!controller.signal.aborted) setError(timelineError(error));
+    } finally {
+      popup?.close();
+      pendingShare.current = null;
+      setOperation(null);
+    }
+  }
+
+  async function send() {
+    if (!active || busy || !recipient || !consent || sending.current || !delivery.direct || !delivery.driverConfigured) return;
+    sending.current = true;
+    setOperation("send");
+    try {
+      const options = accessOptions();
+      // Issuing on the server can replace a stale link or change its expiry.
+      setLink(null);
+      const result = await adminTimeline.sendWhatsApp(bookingId, driverId, {
+        requestId: crypto.randomUUID(), phone: recipient, consent: true, ...options,
+      });
+      if (result.status === "failed" || result.status === "undelivered") {
+        setError("WhatsApp could not deliver the link. Check the driver’s number before retrying.");
+      } else if (result.status === "unknown" || result.status === "pending") {
+        setError("Delivery is not confirmed. Check Twilio before trying again.");
+      } else {
+        setMessage(`${result.duplicate ? "Already requested" : "WhatsApp request"} · ${result.status}`);
+      }
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "WHATSAPP_UNAVAILABLE") {
+        setError("Check WhatsApp settings and the driver’s number, then refresh the booking.");
+      } else if (error instanceof ApiError && (!error.isBackendRejection || error.status >= 500)) {
+        setError("Could not confirm delivery. Check Twilio before trying again.");
+      } else {
+        setError(timelineError(error));
+      }
+    } finally {
+      setRecipient(null); setOperation(null); sending.current = false;
+    }
+  }
+
   async function revoke() {
     if(busy)return;
-    setBusy(true);setError("");setMessage("");
+    setOperation("access");setError("");setMessage("");
     try {await adminTimeline.revoke(bookingId,driverId);setLink(null);setMessage("Booking link access revoked.")}
     catch(error){setError(timelineError(error))}
-    finally{setBusy(false);setConfirmation(null)}
+    finally{setOperation(null);setConfirmation(null)}
   }
   return <article className="card card-pad driver-link-card">
     <h3>{name}</h3>
     {link&&<p className="timeline-meta">Expires {formatDateTime(link.expiresAt)}</p>}
-    <div className="timeline-actions"><button className={link?"button button-secondary":"button"} disabled={busy||!active} onClick={()=>void issue()}>{busy?"Working…":"Issue / refresh access"}</button>
-      {link&&<button className="button" onClick={async()=>{try{await navigator.clipboard.writeText(link.link);setMessage("Driver booking link copied.")}catch{setError("Clipboard is unavailable. Open the link below to copy it.")}}}>Copy driver booking link</button>}
+    <div className="timeline-actions">
+      <button type="button" className="button button-secondary whatsapp-button" disabled={busy || !active || delivery.loading}
+        onClick={() => void share()}>
+        <WhatsAppLogo /> {operation === "share" ? "Preparing…" : "Share with WhatsApp"}
+      </button>
+      <button className={link?"button button-secondary":"button"} disabled={busy||!active} onClick={()=>void issue()}>{operation === "access" ? "Working…" : "Issue / refresh access"}</button>
+      {link&&<button className="button" disabled={busy || !active} onClick={async()=>{try{await navigator.clipboard.writeText(link.link);setMessage("Driver booking link copied.")}catch{setError("Clipboard is unavailable. Open the link below to copy it.")}}}>Copy driver booking link</button>}
     </div>
     {link&&<details className="access-options"><summary>Show link for manual copying</summary><input className="input" readOnly aria-label={`${name} driver booking link`} value={link.link} onFocus={event=>event.target.select()}/></details>}
     <details className="access-options" open={advanced} onToggle={event=>setAdvanced(event.currentTarget.open)}><summary>Access options</summary>
-      <div className="field"><label htmlFor={`expiry-${driverId}`}>Link expiry (optional, your device timezone)</label><input className="input" id={`expiry-${driverId}`} type="datetime-local" value={expiry} onChange={event=>setExpiry(event.target.value)}/></div>
+      <div className="field"><label htmlFor={`expiry-${driverId}`}>Link expiry (optional, your device timezone)</label><input className="input" id={`expiry-${driverId}`} type="datetime-local" disabled={busy} value={expiry} onChange={event=>setExpiry(event.target.value)}/></div>
       <div className="timeline-actions"><button className="button button-secondary" disabled={busy||!active} onClick={()=>void issue(false,true)}>Extend expiry</button><button className="button button-secondary" disabled={busy||!active} onClick={()=>setConfirmation("regenerate")}>Regenerate</button><button className="button button-danger" disabled={busy} onClick={()=>setConfirmation("revoke")}>Revoke</button></div>
     </details>
     {message&&<p className="share-link-status" role="status">{message}</p>}{error&&<p className="alert" role="alert">{error}</p>}
+    {recipient && active && delivery.direct && <Modal onDismiss={() => !sending.current && setRecipient(null)}>
+      <section role="dialog" aria-modal="true" aria-label="Send driver trip link" className="dialog wa-dialog">
+        <h2>Send driver trip link</h2>
+        <p>Send a private trip update link via Twilio to <strong>{name} · {recipient}</strong>?</p>
+        {delivery.sender && <small>From {delivery.sender}</small>}
+        <label className="check-row">
+          <input type="checkbox" checked={consent} disabled={busy} onChange={e => setConsent(e.target.checked)} />
+          I confirm this driver agreed to receive WhatsApp messages at this number.
+        </label>
+        <div className="dialog-actions">
+          <button type="button" className="button button-secondary" disabled={busy} onClick={() => setRecipient(null)}>Cancel</button>
+          <button type="button" className="button" disabled={busy || !consent} onClick={() => void send()}>
+            {busy ? "Sending…" : "Send link"}
+          </button>
+        </div>
+      </section>
+    </Modal>}
     {confirmation&&<AlertDialog title={confirmation==="regenerate"?`Regenerate ${name}’s booking link?`:`Revoke ${name}’s booking link?`} confirmLabel={confirmation==="regenerate"?"Regenerate link":"Revoke link"} destructive busy={busy} onCancel={()=>setConfirmation(null)} onConfirm={()=>confirmation==="regenerate"?void issue(true):void revoke()}>
       <p>{confirmation==="regenerate"?"Previous links will stop working. Copy and share the replacement link after regenerating.":"Link access will stop. The driver can still use login access for trips assigned to them."}</p>
     </AlertDialog>}

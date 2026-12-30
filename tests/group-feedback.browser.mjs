@@ -65,10 +65,19 @@ try{
  const driver={id:'driver',displayName:'Test Driver',driverCode:'D1',sourceType:'AGENCY',vendorName:null};
  const engagementData=()=>({id:'engagement',sequenceNumber:1,driver,booking:{id:'booking',bookingReference:'BOOK',passengerName:'Organiser'},feedbackPurposes:['DRIVER_FEEDBACK'],status:collectionClosed?'SUBMITTED':locked?'FEEDBACK_STARTED':'READY',trips:[],startedFeedbackAt:locked?now():null,createdAt:now(),updatedAt:now(),archivedAt:null});
  const linkData=()=>({engagementId:'engagement',feedbackLink:base+'/feedback?token=group-token',feedbackAccessTokenExpiresAt:'2099-01-01',allowMultipleSubmissions:group,recipient:{name:'Organiser',phone:'+919876543210'}});
+ const messaging = {configured:true, enabled:true, mode:'manual', sender:'+12025550123'};
+ const invitations = [];
  await admin.route('**/api/v1/**',async route=>{
   const r=route.request(),path=new URL(r.url()).pathname;
   const respond=data=>route.fulfill({contentType:'application/json',body:JSON.stringify({data})});
   if(path.endsWith('/auth/me'))return respond({user:{accountId:'admin',displayName:'Admin',role:'ADMIN'}});
+  if(path.endsWith('/messaging/settings'))return respond(messaging);
+  if(path.endsWith('/messaging/logs'))return respond([]);
+  if(path.endsWith('/engagements/engagement/send-whatsapp')){
+   assert.equal(r.method(),'POST');
+   invitations.push(r.postDataJSON());
+   return respond({status:'queued',duplicate:false});
+  }
   if (path.endsWith('/bookings/booking/feedback-branding')) {
    assert.equal(r.method(), 'PATCH');
    feedbackBranding = { ...feedbackBranding, ...r.postDataJSON() };
@@ -117,15 +126,37 @@ try{
  assert.equal(await logo.count(), 0);
  console.log('Booking branding preview, save, reload, passenger display and clearing passed.');
  const toggle=adminPage.getByRole('checkbox',{name:'Allow feedback from multiple travellers'});await toggle.waitFor();
- await adminPage.getByRole('button',{name:'Share feedback on WhatsApp'}).waitFor();
+ const shareWhatsApp = adminPage.getByRole('button',{name:'Share with WhatsApp'});
+ await shareWhatsApp.waitFor();
+ assert.equal(await adminPage.locator('.whatsapp-share button').count(),1);
  await adminPage.waitForFunction(()=>!document.querySelector('.feedback-collection-mode input').disabled);
  assert.equal(await toggle.isChecked(),false);assert.equal(await adminPage.getByRole('dialog').count(),0);
  await toggle.click();await adminPage.getByText('Loading collection mode…').waitFor({state:'detached'});assert.equal(await toggle.isChecked(),true);assert.deepEqual(linkCalls.at(-1).body,{allowMultipleSubmissions:true});
- await adminPage.getByRole('button',{name:'Share feedback on WhatsApp'}).click();await adminPage.getByText('WhatsApp opened. Review the message, then press Send in WhatsApp.').waitFor();
+ await shareWhatsApp.click();await adminPage.getByText('WhatsApp opened. Review the message, then press Send in WhatsApp.').waitFor();
  const whatsappUrl=await adminPage.evaluate(()=>window.__whatsappUrl);assert.match(new URL(whatsappUrl).searchParams.get('text'),/share this link with your group/);assert.match(new URL(whatsappUrl).searchParams.get('text'),/own phone number/);
  await adminPage.getByRole('button',{name:'Share feedback link',exact:true}).click();await adminPage.getByRole('textbox',{name:'Passenger feedback link'}).waitFor();assert.equal(await adminPage.getByRole('dialog').getByRole('checkbox').count(),0);
  const originalUrl=await adminPage.getByRole('textbox',{name:'Passenger feedback link'}).inputValue();await adminPage.getByRole('button',{name:'Close',exact:true}).click();
  assert.equal(await toggle.isChecked(),true);assert.deepEqual(linkCalls.at(-1).body,{});
+ assert.equal(invitations.length,0);
+ messaging.mode='direct';
+ await adminPage.setViewportSize({width:390,height:844});
+ await adminPage.reload();
+ await shareWhatsApp.waitFor();
+ assert.equal(await adminPage.locator('.whatsapp-share button').count(),1);
+ await shareWhatsApp.click();
+ const dialog=adminPage.getByRole('dialog',{name:'Send WhatsApp invitations'});
+ const send=dialog.getByRole('button',{name:'Send to 1'});
+ assert.equal(await send.isDisabled(),true);
+ await dialog.getByRole('checkbox').check();
+ await send.click();
+ await dialog.getByText(/queued/).waitFor();
+ assert.equal(invitations.length,1);
+ assert.equal(invitations[0].phone,linkData().recipient.phone);
+ assert.equal(invitations[0].group,true);
+ assert.equal(invitations[0].consent,true);
+ assert.equal(await adminPage.evaluate(()=>window.__whatsappUrl),undefined);
+ await dialog.getByRole('button',{name:'Close',exact:true}).click();
+ console.log('Single WhatsApp action, manual share and direct send with consent passed.');
  locked=true;await toggle.click();await adminPage.getByText('The collection mode is fixed because passenger feedback has started.').waitFor();assert.equal(await toggle.count(),0);await adminPage.getByText('Group feedback',{exact:true}).waitFor();
  await adminPage.getByRole('button',{name:'Share feedback link',exact:true}).click();await adminPage.getByRole('textbox',{name:'Passenger feedback link'}).waitFor();assert.equal(await adminPage.getByRole('textbox',{name:'Passenger feedback link'}).inputValue(),originalUrl);
  await adminPage.getByRole('button',{name:'Close group feedback',exact:true}).click();await adminPage.getByRole('alertdialog').waitFor();const beforeClose=bookingReads;await adminPage.getByRole('alertdialog').getByRole('button',{name:'Close group feedback',exact:true}).click();await adminPage.getByRole('dialog').waitFor({state:'detached'});assert.equal(collectionClosed,true);await adminPage.getByText('Feedback received',{exact:true}).waitFor();assert.ok(bookingReads>beforeClose);

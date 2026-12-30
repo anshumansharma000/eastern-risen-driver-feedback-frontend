@@ -133,10 +133,23 @@ try{
  const driver={id:'linked-driver',displayName:'Linked Driver',driverCode:'FIXTURE',sourceType:'AGENCY',vendorName:null};
  const trip={id:'trip',pickupLocation:'Station',destination:'Hotel',scheduledAt:current(),scheduledEndAt:current(),archivedAt:null,status:'READY',vehicle:ctx.trips[0].vehicle};
  const booking={...ctx.booking,status:'ACTIVE',tourName:null,fileNumber:null,passengerPhone:'+919876543210',notes:null,tripCount:1,engagements:[{id:'engagement',sequenceNumber:1,driver,feedbackPurposes:['DRIVER_FEEDBACK'],status:'READY',archivedAt:null,trips:[trip]}]};
+ const messaging={configured:true,driverConfigured:true,enabled:true,mode:'manual',sender:'+12025550123'};
+ let driverPhone=null;
+ const sends=[];
+ await adminSession.addInitScript(()=>{
+  window.open=()=>({closed:false,opener:null,close(){},location:{set href(url){window.__driverUrl=url}}});
+ });
  await adminSession.route('**/api/v1/**',async route=>{
   const r=route.request(),path=new URL(r.url()).pathname;adminCalls.push({path,method:r.method(),body:r.postData()});
   const data=value=>route.fulfill({contentType:'application/json',body:JSON.stringify({data:value})});
   if(path==='/api/v1/auth/me')return data({user:{role:'ADMIN',accountId:'admin',displayName:'Admin',driverId:null}});
+  if(path==='/api/v1/admin/messaging/settings')return data(messaging);
+  if(path==='/api/v1/admin/drivers/linked-driver')return data({...driver,phone:driverPhone});
+  if(path==='/api/v1/admin/timeline/bookings/booking/drivers/linked-driver/send-whatsapp'){
+   assert.equal(r.method(),'POST');
+   sends.push(r.postDataJSON());
+   return data({status:'queued',duplicate:false});
+  }
   if(path==='/api/v1/admin/bookings/booking')return data(booking);
   if(path.endsWith('/feedback-link'))return data({engagementId:'engagement',feedbackLink:base+'/feedback?token=fixture-feedback',feedbackAccessTokenExpiresAt:'2099-01-01',allowMultipleSubmissions:false,recipient:{name:'Fixture Passenger',phone:'+919876543210'}});
   if(path==='/api/v1/admin/timeline/trips'){
@@ -197,6 +210,20 @@ try{
  await adminPage.getByRole('button',{name:'Revoke',exact:true}).click();
  await adminPage.getByRole('alertdialog').getByRole('button',{name:'Revoke link',exact:true}).click();
  await adminPage.getByText('Booking link access revoked.',{exact:true}).waitFor();
+ const whatsapp=adminPage.locator('.driver-link-card').getByRole('button',{name:'Share with WhatsApp',exact:true});
+ const priorLinks=adminCalls.filter(c=>c.path.endsWith('/link')).length;
+ await whatsapp.click();
+ await adminPage.getByText(/Add a valid WhatsApp number/).waitFor();
+ assert.equal(adminCalls.filter(c=>c.path.endsWith('/link')).length,priorLinks);
+ driverPhone='+12025550199';
+ await whatsapp.click();
+ await adminPage.getByText(/WhatsApp opened/).waitFor();
+ const destination=new URL(await adminPage.evaluate(()=>window.__driverUrl));
+ assert.equal(destination.origin+destination.pathname,'https://wa.me/12025550199');
+ assert.equal(destination.searchParams.get('text'),`Hi Linked Driver, your trip with Fixture Passenger has started. Open this link to update your trip status ${base}/driver-booking/#token=fixture-admin-link. Use this link for further updates in this trip. Don't share the link with others.`);
+ assert.equal(sends.length,0);
+ messaging.mode='direct';
+ messaging.driverConfigured=false;
  await adminPage.screenshot({path:'/tmp/timeline-admin-desktop.png',fullPage:true});
  await adminPage.setViewportSize({width:390,height:844});
  assert.equal(await adminPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -204,6 +231,27 @@ try{
  await adminPage.reload();
  await adminPage.getByRole('heading',{name:'Driver booking links',exact:true}).waitFor();
  assert.equal(await adminPage.getByRole('tab',{name:'Trip updates',exact:true}).getAttribute('aria-selected'),'true');
+ await whatsapp.click();
+ await adminPage.getByText(/The Twilio driver template is not configured/).waitFor();
+ assert.equal(sends.length,0);
+ assert.equal(await adminPage.evaluate(()=>window.__driverUrl),undefined);
+ messaging.driverConfigured=true;
+ await adminPage.reload();
+ await whatsapp.click();
+ const confirmation=adminPage.getByRole('dialog',{name:'Send driver trip link'});
+ await confirmation.getByText(/Linked Driver · \+12025550199/).waitFor();
+ const send=confirmation.getByRole('button',{name:'Send link'});
+ assert.equal(await send.isDisabled(),true);
+ assert.equal(sends.length,0);
+ await confirmation.getByRole('checkbox').check();
+ await send.click();
+ await adminPage.getByText('WhatsApp request · queued').waitFor();
+ assert.equal(sends.length,1);
+ assert.deepEqual(sends[0],{requestId:sends[0].requestId,phone:driverPhone,consent:true});
+ assert.match(sends[0].requestId,/^[a-f0-9-]{36}$/);
+ assert.equal(await adminPage.evaluate(()=>window.__driverUrl),undefined);
+ assert.equal(adminCalls.filter(c=>c.path.endsWith('/link')).length,priorLinks+1);
+ console.log('Driver WhatsApp missing number, manual link, direct consent and send passed.');
  await adminPage.getByText('More actions',{exact:true}).click();
  await adminPage.getByRole('button',{name:'Mark completed',exact:true}).click();
  assert.equal(adminCalls.some(c=>c.method==='PATCH'&&c.path==='/api/v1/admin/bookings/booking'),false);
