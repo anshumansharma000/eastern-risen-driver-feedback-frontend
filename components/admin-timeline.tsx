@@ -6,7 +6,8 @@ import { ApiError, getData } from "@/lib/api";
 import { accountPaths } from "@/lib/account-api";
 import { E164_PATTERN } from "@/lib/phone";
 import { buildDriverTripMessage, buildWhatsAppShareUrl } from "@/lib/whatsapp-feedback";
-import { useBookingDelivery } from "./whatsapp-messaging";
+import { useBookingDelivery, useDriverInvitations } from "./whatsapp-messaging";
+import { deliveryLabel, type DriverInvitation } from "@/lib/direct-whatsapp";
 import { WhatsAppLogo } from "./share-feedback-link";
 import { adminTimeline } from "@/lib/timeline-api";
 import type { AdminDriver, BookingDetail } from "@/lib/contracts";
@@ -38,7 +39,7 @@ export function AdminOperationalOverview({bookingId,active=true,compact=false,en
     const version=++requestVersion.current;
     setBusy(true);
     try {
-      const result=await adminTimeline.trips(page,bookingId,pageSize);
+      const result=await adminTimeline.trips(page,bookingId,pageSize,compact);
       if(version!==requestVersion.current)return;
       setRows(result.data);setTotal(result.pagination.total);setError("");setUpdated(new Date().toISOString());
     } catch(error) {
@@ -46,7 +47,7 @@ export function AdminOperationalOverview({bookingId,active=true,compact=false,en
       setError(timelineError(error));
       if(error instanceof ApiError&&(error.status===401||error.status===403)){setRows([]);setTotal(0)}
     } finally {if(version===requestVersion.current)setBusy(false)}
-  },[bookingId,page,pageSize]);
+  },[bookingId,page,pageSize,compact]);
   const invalidatePendingRequests=useCallback(()=>{requestVersion.current++},[]);
   useEffect(()=>{
     if(!enabled)return;
@@ -91,24 +92,30 @@ export function AdminOperationalOverview({bookingId,active=true,compact=false,en
 }
 
 export function AdminBookingTimeline({booking,enabled=true}:{booking:BookingDetail;enabled?:boolean}) {
+  const { direct } = useBookingDelivery();
   const [refreshKey,setRefreshKey]=useState(0);
   const events=useCallback((page:number)=>adminTimeline.events(booking.id,page),[booking.id]);
   useEffect(()=>{const refresh=()=>setRefreshKey(k=>k+1);window.addEventListener(DATA_INVALIDATED_EVENT,refresh);return()=>window.removeEventListener(DATA_INVALIDATED_EVENT,refresh)},[]);
   const drivers=[...new Map(booking.engagements.filter(e=>!e.archivedAt&&e.trips.some(t=>!t.archivedAt&&t.status!=="ARCHIVED")).map(e=>[e.driver.id,e.driver])).values()];
   const routes=Object.fromEntries(booking.engagements.flatMap(e=>e.trips.map(t=>[t.id,`${t.pickupLocation} → ${t.destination}`])));
+  const history = useDriverInvitations(booking.id, enabled && direct && drivers.length > 0);
   return <section className="booking-updates">
     <AdminOperationalOverview bookingId={booking.id} active={booking.status==="ACTIVE"} enabled={enabled}/>
     <div className="booking-updates-grid">
       <TimelineFeed key={booking.id} load={events} photo={adminTimeline.photo} refreshKey={refreshKey} routes={routes} active={enabled}/>
       <aside className="driver-access-section" aria-label="Driver booking access"><p className="eyebrow">Driver access</p><h2 className="section-title">Driver booking links</h2><p className="timeline-meta">Share access to this booking’s assigned trips. Refresh links after an assignment changes or a trip is reopened. If a driver’s number changes, regenerate the link before sharing.</p>
         {!drivers.length&&<p>No currently assigned drivers.</p>}
-        {drivers.map(driver=><DriverLinkControls key={`${booking.id}:${driver.id}`} bookingId={booking.id} driverId={driver.id} name={driver.displayName} passengerName={booking.passengerName} endsAt={booking.endsAt} active={booking.status==="ACTIVE"||booking.status==="COMPLETED"}/>)}
+        {direct && drivers.length > 0 && <p className="timeline-meta">
+          {history.unavailable && "Delivery history unavailable. "}
+          <button type="button" className="text-link" onClick={history.refresh}>Refresh WhatsApp status</button>
+        </p>}
+        {drivers.map(driver=><DriverLinkControls key={`${booking.id}:${driver.id}`} bookingId={booking.id} driverId={driver.id} name={driver.displayName} passengerName={booking.passengerName} endsAt={booking.endsAt} active={booking.status==="ACTIVE"||booking.status==="COMPLETED"} invitation={history.invitations.find(row => row.driverId === driver.id)} refreshHistory={history.refresh}/>)}
       </aside>
     </div>
   </section>;
 }
 
-function DriverLinkControls({bookingId,driverId,name,passengerName,endsAt,active}:{bookingId:string;driverId:string;name:string;passengerName:string;endsAt:string;active:boolean}) {
+function DriverLinkControls({bookingId,driverId,name,passengerName,endsAt,active,invitation,refreshHistory}:{bookingId:string;driverId:string;name:string;passengerName:string;endsAt:string;active:boolean;invitation?:DriverInvitation;refreshHistory:()=>void}) {
   const [link,setLink]=useState<IssuedDriverLink|null>(null);
   const [expiry,setExpiry]=useState("");
   const [error,setError]=useState("");
@@ -226,7 +233,7 @@ function DriverLinkControls({bookingId,driverId,name,passengerName,endsAt,active
       } else if (result.status === "unknown" || result.status === "pending") {
         setError("Delivery is not confirmed. Check Twilio before trying again.");
       } else {
-        setMessage(`${result.duplicate ? "Already requested" : "WhatsApp request"} · ${result.status}`);
+        setMessage(`${result.duplicate ? "Already requested" : "Initial WhatsApp status"} · ${deliveryLabel(result.status)}`);
       }
     } catch (error) {
       if (error instanceof ApiError && error.code === "WHATSAPP_UNAVAILABLE") {
@@ -237,6 +244,7 @@ function DriverLinkControls({bookingId,driverId,name,passengerName,endsAt,active
         setError(timelineError(error));
       }
     } finally {
+      refreshHistory();
       setRecipient(null); setOperation(null); sending.current = false;
     }
   }
@@ -250,6 +258,9 @@ function DriverLinkControls({bookingId,driverId,name,passengerName,endsAt,active
   }
   return <article className="card card-pad driver-link-card">
     <h3>{name}</h3>
+    {delivery.direct && invitation && <p className="timeline-meta" role="status">
+      Last WhatsApp request · •••• {invitation.suffix} · {formatDateTime(invitation.createdAt)} · {deliveryLabel(invitation.status)}
+    </p>}
     {link&&<p className="timeline-meta">Expires {formatDateTime(link.expiresAt)}</p>}
     <div className="timeline-actions">
       <button type="button" className="button button-secondary whatsapp-button" disabled={busy || !active || delivery.loading}
@@ -265,6 +276,7 @@ function DriverLinkControls({bookingId,driverId,name,passengerName,endsAt,active
       <div className="timeline-actions"><button className="button button-secondary" disabled={busy||!active} onClick={()=>void issue(false,true)}>Extend expiry</button><button className="button button-secondary" disabled={busy||!active} onClick={()=>setConfirmation("regenerate")}>Regenerate</button><button className="button button-danger" disabled={busy} onClick={()=>setConfirmation("revoke")}>Revoke</button></div>
     </details>
     {message&&<p className="share-link-status" role="status">{message}</p>}{error&&<p className="alert" role="alert">{error}</p>}
+    {delivery.direct && !delivery.driverConfigured && <Link href="/admin/settings" className="text-link">Open WhatsApp settings</Link>}
     {recipient && active && delivery.direct && <Modal onDismiss={() => !sending.current && setRecipient(null)}>
       <section role="dialog" aria-modal="true" aria-label="Send driver trip link" className="dialog wa-dialog">
         <h2>Send driver trip link</h2>

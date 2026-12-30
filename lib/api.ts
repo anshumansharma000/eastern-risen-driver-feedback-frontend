@@ -62,7 +62,140 @@ function safeRequestId(response:Response,envelope?:ApiErrorEnvelope){return enve
 function localError(code:string,message:string,developerMessage:string,kind:ApiErrorKind,retryable:boolean,requestId?:string){return new ApiError(0,code,message,requestId,undefined,kind,{developerMessage,retryable,isBackendRejection:false})}
 function logDevelopmentError(error:ApiError){if(process.env.NODE_ENV==="production")return;console.error("API request failed",{status:error.status,code:error.code,userMessage:error.userMessage,developerMessage:error.developerMessage,requestId:error.requestId,fieldErrors:error.fieldErrors,retryable:error.retryable,retryAfterMs:error.retryAfterMs,kind:error.kind,isBackendRejection:error.isBackendRejection})}
 
-export async function apiRequest<T>(path:string,init:RequestInit&{passengerToken?:string;driverLinkToken?:string;timeoutMs?:number}={}):Promise<T>{const{passengerToken,driverLinkToken,timeoutMs,...requestInit}=init;if(driverLinkToken&&!path.startsWith("/api/v1/driver-link/timeline/"))throw new Error("Invalid driver link API path");;const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),timeoutMs??12_000);const headers=new Headers(init.headers);if(init.body&&!headers.has("content-type"))headers.set("content-type","application/json");if(passengerToken||driverLinkToken)headers.set("authorization",`Bearer ${driverLinkToken||passengerToken}`);try{const response=await fetch(`${apiBase()}${path}`,{...requestInit,headers,credentials:passengerToken||driverLinkToken?"omit":"include",signal:init.signal??controller.signal});if(response.status===204)return undefined as T;const contentType=response.headers.get("content-type")||"";const text=await response.text();let payload:unknown;try{payload=text&&/(?:application|text)\/(?:[^;]+\+)?json/i.test(contentType)?JSON.parse(text):undefined}catch{payload=undefined}if(!response.ok){let normalized:ApiError;if(isErrorEnvelope(payload)){const envelope=payload.error;normalized=new ApiError(response.status,envelope.code,envelope.message,safeRequestId(response,envelope),envelope.details,envelope.code==="ROUTE_NOT_FOUND"?"protocol":kindFor(response.status),{developerMessage:envelope.developerMessage,fieldErrors:normalizeFieldErrors(envelope.details),retryAfterMs:response.status===429?parseRetryAfter(response.headers.get("retry-after")):undefined,isBackendRejection:true})}else{normalized=new ApiError(response.status,"MALFORMED_API_RESPONSE",friendly.MALFORMED_API_RESPONSE,safeRequestId(response),undefined,"protocol",{developerMessage:`HTTP ${response.status} did not contain the standardized JSON error envelope.`,retryable:response.status>=500,isBackendRejection:false})}if(response.status===401&&!driverLinkToken){clearPrivateSessionState();redirectExpiredSession(path,response.status,passengerToken)}if(typeof window!=="undefined"&&(response.status===409||response.status===422)&&requestInit.method&&requestInit.method!=="GET")window.dispatchEvent(new CustomEvent("api-stale-state",{detail:{status:response.status,code:normalized.code}}));logDevelopmentError(normalized);throw normalized}if(!text||payload===undefined){const malformed=new ApiError(response.status,"MALFORMED_API_RESPONSE",friendly.MALFORMED_API_RESPONSE,safeRequestId(response),undefined,"protocol",{developerMessage:`HTTP ${response.status} success response was empty, malformed, or non-JSON.`,retryable:false});logDevelopmentError(malformed);throw malformed}return payload as T}catch(cause){if(cause instanceof ApiError)throw cause;const aborted=cause instanceof DOMException&&cause.name==="AbortError";const normalized=localError(aborted?"REQUEST_TIMEOUT":"NETWORK_FAILURE",aborted?friendly.REQUEST_TIMEOUT:friendly.NETWORK_FAILURE,aborted?"The API request timed out before receiving a response.":"The API request failed before a valid HTTP response was received.","transport",true);logDevelopmentError(normalized);throw normalized}finally{clearTimeout(timeout)}}
+export async function apiRequest<T>(
+  path: string,
+  init: RequestInit & { passengerToken?: string; driverLinkToken?: string; timeoutMs?: number } = {},
+): Promise<T> {
+  const { passengerToken, driverLinkToken, timeoutMs, ...requestInit } = init;
+  if (driverLinkToken && !path.startsWith("/api/v1/driver-link/timeline/"))
+    throw new Error("Invalid driver link API path");
+  const headers = new Headers(init.headers);
+  if (init.body && !headers.has("content-type")) headers.set("content-type", "application/json");
+  if (passengerToken || driverLinkToken)
+    headers.set("authorization", `Bearer ${driverLinkToken || passengerToken}`);
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  if (init.signal?.aborted) cancel();
+  else init.signal?.addEventListener("abort", cancel, { once: true });
+  let timedOut = false;
+  const timeout = setTimeout(() => {
+    if (!controller.signal.aborted) {
+      timedOut = true;
+      controller.abort();
+    }
+  }, timeoutMs ?? 12_000);
+  try {
+    const response = await fetch(`${apiBase()}${path}`, {
+      ...requestInit,
+      headers,
+      credentials: passengerToken || driverLinkToken ? "omit" : "include",
+      signal: controller.signal,
+    });
+    if (response.status === 204) return undefined as T;
+    const contentType = response.headers.get("content-type") || "";
+    const text = await response.text();
+    let payload: unknown;
+    try {
+      payload =
+        text && /(?:application|text)\/(?:[^;]+\+)?json/i.test(contentType) ? JSON.parse(text) : undefined;
+    } catch {
+      payload = undefined;
+    }
+    if (!response.ok) {
+      let normalized: ApiError;
+      if (isErrorEnvelope(payload)) {
+        const envelope = payload.error;
+        normalized = new ApiError(
+          response.status,
+          envelope.code,
+          envelope.message,
+          safeRequestId(response, envelope),
+          envelope.details,
+          envelope.code === "ROUTE_NOT_FOUND" ? "protocol" : kindFor(response.status),
+          {
+            developerMessage: envelope.developerMessage,
+            fieldErrors: normalizeFieldErrors(envelope.details),
+            retryAfterMs:
+              response.status === 429 ? parseRetryAfter(response.headers.get("retry-after")) : undefined,
+            isBackendRejection: true,
+          },
+        );
+      } else {
+        normalized = new ApiError(
+          response.status,
+          "MALFORMED_API_RESPONSE",
+          friendly.MALFORMED_API_RESPONSE,
+          safeRequestId(response),
+          undefined,
+          "protocol",
+          {
+            developerMessage: `HTTP ${response.status} did not contain the standardized JSON error envelope.`,
+            retryable: response.status >= 500,
+            isBackendRejection: false,
+          },
+        );
+      }
+      if (response.status === 401 && !driverLinkToken) {
+        clearPrivateSessionState();
+        redirectExpiredSession(path, response.status, passengerToken);
+      }
+      if (
+        typeof window !== "undefined" &&
+        (response.status === 409 || response.status === 422) &&
+        requestInit.method &&
+        requestInit.method !== "GET"
+      )
+        window.dispatchEvent(
+          new CustomEvent("api-stale-state", { detail: { status: response.status, code: normalized.code } }),
+        );
+      logDevelopmentError(normalized);
+      throw normalized;
+    }
+    if (!text || payload === undefined) {
+      const malformed = new ApiError(
+        response.status,
+        "MALFORMED_API_RESPONSE",
+        friendly.MALFORMED_API_RESPONSE,
+        safeRequestId(response),
+        undefined,
+        "protocol",
+        {
+          developerMessage: `HTTP ${response.status} success response was empty, malformed, or non-JSON.`,
+          retryable: false,
+        },
+      );
+      logDevelopmentError(malformed);
+      throw malformed;
+    }
+    return payload as T;
+  } catch (cause) {
+    if (cause instanceof ApiError) throw cause;
+    if (controller.signal.aborted && init.signal?.aborted && !timedOut) {
+      throw localError(
+        "REQUEST_CANCELLED",
+        "Request cancelled.",
+        "The caller cancelled the request.",
+        "transport",
+        false,
+      );
+    }
+    const aborted = timedOut;
+    const normalized = localError(
+      aborted ? "REQUEST_TIMEOUT" : "NETWORK_FAILURE",
+      aborted ? friendly.REQUEST_TIMEOUT : friendly.NETWORK_FAILURE,
+      aborted
+        ? "The API request timed out before receiving a response."
+        : "The API request failed before a valid HTTP response was received.",
+      "transport",
+      true,
+    );
+    logDevelopmentError(normalized);
+    throw normalized;
+  } finally {
+    clearTimeout(timeout);
+    init.signal?.removeEventListener("abort", cancel);
+  }
+}
 export async function getData<T>(path:string,init?:RequestInit&{passengerToken?:string}){return(await apiRequest<DataResponse<T>>(path,init)).data}
 export async function getPaginated<T>(path:string,init?:RequestInit&{passengerToken?:string}):Promise<PaginatedResponse<T>>{return parsePaginatedResponse<T>(await apiRequest<unknown>(path,init))}
 export const __test={isErrorEnvelope,parseRetryAfter};

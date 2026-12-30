@@ -49,10 +49,23 @@ export function Combobox({
   const filtered = useMemo(() => {
     return filterComboboxOptions(options, displayedQuery, selectedOption?.label);
   }, [options, displayedQuery, selectedOption?.label]);
+  const activeOption = filtered[activeIndex];
+  const activeId = open && activeOption && !activeOption.disabled ? `${id}-option-${activeIndex}` : undefined;
+
+  useEffect(() => {
+    if (!activeId) return;
+    const list = rootRef.current?.querySelector<HTMLElement>('[role="listbox"]');
+    const item = document.getElementById(activeId);
+    if (!list || !item) return;
+    const viewport = list.getBoundingClientRect();
+    const option = item.getBoundingClientRect();
+    if (option.top < viewport.top) list.scrollTop += option.top - viewport.top;
+    else if (option.bottom > viewport.bottom) list.scrollTop += option.bottom - viewport.bottom;
+  }, [activeId, activeOption]);
 
   function firstEnabled(from: number, direction: 1 | -1) {
     if (!filtered.length) return -1;
-    let index = from;
+    let index = from < 0 ? (direction === 1 ? -1 : 0) : from;
     for (let checked = 0; checked < filtered.length; checked += 1) {
       index = (index + direction + filtered.length) % filtered.length;
       if (!filtered[index].disabled) return index;
@@ -70,7 +83,9 @@ export function Combobox({
     inputRef.current?.focus();
   }
 
-  return <div className="field combobox" ref={rootRef}>
+  return <div className="field combobox" ref={rootRef} onBlur={event => {
+    if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+  }}>
     <label htmlFor={id}>{label}</label>
     <input type="hidden" name={name} value={selectedValue} />
     <div className="combobox-control">
@@ -83,9 +98,9 @@ export function Combobox({
         autoComplete="off"
         role="combobox"
         aria-autocomplete="list"
-        aria-controls={listId}
+        aria-controls={open ? listId : undefined}
         aria-expanded={open}
-        aria-activedescendant={open && activeIndex >= 0 ? `${id}-option-${activeIndex}` : undefined}
+        aria-activedescendant={activeId}
         aria-invalid={!!error}
         aria-describedby={descriptionId}
         aria-required={required}
@@ -106,14 +121,17 @@ export function Combobox({
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault();
             setOpen(true);
-            setActiveIndex((current) => firstEnabled(current, event.key === "ArrowDown" ? 1 : -1));
-          } else if (event.key === "Enter" && open && activeIndex >= 0) {
+            setActiveIndex((current) => firstEnabled(open ? current : -1, event.key === "ArrowDown" ? 1 : -1));
+          } else if (event.key === "Enter" && activeId) {
             event.preventDefault();
             const option = filtered[activeIndex];
             if (option) select(option);
-          } else if (event.key === "Escape") {
+          } else if (event.key === "Escape" && open) {
+            event.preventDefault();
+            event.stopPropagation();
             setOpen(false);
             setQuery(selectedOption?.label ?? "");
+            event.currentTarget.setCustomValidity("");
           }
         }}
       />
@@ -122,6 +140,7 @@ export function Combobox({
         type="button"
         aria-label={open ? `Close ${label.toLocaleLowerCase()} options` : `Open ${label.toLocaleLowerCase()} options`}
         tabIndex={-1}
+        onMouseDown={(event) => event.preventDefault()}
         onClick={() => {
           setOpen((current) => !current);
           inputRef.current?.focus();
@@ -129,7 +148,7 @@ export function Combobox({
       >⌄</button>
     </div>
     {open && <div className="combobox-options" id={listId} role="listbox" aria-label={label}>
-      {filtered.length === 0 && <div className="combobox-empty">{emptyMessage}</div>}
+      {filtered.length === 0 && <div className="combobox-empty" aria-hidden="true">{emptyMessage}</div>}
       {filtered.map((option, index) => <div
         id={`${id}-option-${index}`}
         key={option.value}
@@ -140,13 +159,14 @@ export function Combobox({
         data-active={index === activeIndex}
         data-disabled={option.disabled}
         onMouseDown={(event) => event.preventDefault()}
-        onMouseEnter={() => setActiveIndex(index)}
+        onMouseEnter={() => { if (!option.disabled) setActiveIndex(index); }}
         onClick={() => select(option)}
       >
         <strong>{option.label}</strong>
         {option.description && <small>{option.description}</small>}
       </div>)}
     </div>}
+    <span role="status" className="sr-only">{open && filtered.length === 0 ? emptyMessage : ""}</span>
     {error ? <small className="field-error" id={`${id}-error`}>{error}</small> : hint ? <small id={`${id}-hint`}>{hint}</small> : null}
   </div>;
 }

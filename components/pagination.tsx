@@ -1,5 +1,6 @@
 "use client";
 
+import "./list-filters.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PaginatedResponse } from "@/lib/contracts";
 import { errorPresentation, getPaginated, type ApiErrorPresentation } from "@/lib/api";
@@ -79,6 +80,15 @@ export function usePaginatedList<T>(path: string | null) {
   useEffect(()=>{const refresh=()=>void load();window.addEventListener("api-stale-state",refresh);return()=>window.removeEventListener("api-stale-state",refresh)},[load]);
   useEffect(()=>{const refresh=()=>void load();window.addEventListener(DATA_INVALIDATED_EVENT,refresh);return()=>window.removeEventListener(DATA_INVALIDATED_EVENT,refresh)},[load]);
   return { response, items: response?.data ?? null, pagination: response?.pagination ?? null, error, loading, refetch: load };
+}
+
+export function FilterSummary({ count, onClear }: { count: number; onClear: () => void }) {
+  return <div className="list-filter-summary">
+    {count > 0 && <>
+      <span role="status">{count} active {count === 1 ? "filter" : "filters"}</span>
+      <button type="button" className="button button-secondary" onClick={onClear}>Clear filters</button>
+    </>}
+  </div>;
 }
 
 export function PaginationControl({ page, pageSize, total, loading = false, onPageChange, onPageSizeChange, allowPageSize = true }: {

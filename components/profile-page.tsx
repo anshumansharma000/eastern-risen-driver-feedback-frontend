@@ -142,6 +142,7 @@ export function ProfilePage({ role }: { role: ProfileRole }) {
           <ProfileField name="displayName" label="Display name" defaultValue={profile.displayName} maxLength={200} error={fieldErrors.displayName} />
           <ProfileField name="email" label="Email address" type="email" defaultValue={profile.email} maxLength={320} error={fieldErrors.email} />
           {role === "driver" && <PhoneInput name="phone" label="Phone" defaultValue={(profile as DriverProfile).phone || ""} required={false} error={fieldErrors.phone} />}
+          {role === "driver" && <small className="field-help">Changing your number leaves existing booking links active. Ask an administrator to replace links sent to your old number.</small>}
           <button className="button" disabled={savingProfile}>{savingProfile ? "Saving…" : "Save profile"}</button>
         </form>
       </section>

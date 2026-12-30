@@ -1,5 +1,7 @@
 "use client";
 
+import { returnToList } from "@/lib/admin-list-navigation";
+
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import type {
@@ -419,7 +421,7 @@ export function QuestionnaireEditor({ questionnaireId }: { questionnaireId: stri
           </div>
         </div>
       )}
-      <button className="button button-secondary" style={{ marginTop: "1rem" }} onClick={() => router.push("/admin/questionnaires")}>Back to questionnaires</button>
+      <button className="button button-secondary" style={{ marginTop: "1rem" }} onClick={() => router.push(returnToList("questionnaires", params))}>Back to questionnaires</button>
       {confirmPublish && <AlertDialog title={`Publish version ${version?.versionNumber}?`} confirmLabel="Publish version" busy={busy} onCancel={() => setConfirmPublish(false)} onConfirm={() => void confirmAndPublish()}><p>This version will become immutable and the currently active questionnaire will be retired. The complete draft will be saved immediately before publishing.</p></AlertDialog>}
     </>
   );

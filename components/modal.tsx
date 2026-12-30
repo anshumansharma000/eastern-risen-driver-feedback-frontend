@@ -1,58 +1,72 @@
 "use client";
 
-import { ReactNode,useEffect,useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 
-export function Modal({children,onDismiss}:{children:ReactNode;onDismiss:()=>void}){
-  const backdropRef=useRef<HTMLDivElement>(null);
-  const dismissRef=useRef(onDismiss);
-  useEffect(()=>{dismissRef.current=onDismiss},[onDismiss]);
+const focusableSelector = [
+  "button", "a[href]", "summary", 'input:not([type="hidden"])', "select", "textarea", "[tabindex]",
+].join(",");
 
-  useEffect(()=>{
-    const previouslyFocused=document.activeElement instanceof HTMLElement?document.activeElement:null;
-    const focusableSelector='button:not(:disabled), [href], summary, input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+function tabStops(root: HTMLElement) {
+  return Array.from(root.querySelectorAll<HTMLElement>(focusableSelector)).filter(element =>
+    element.tabIndex >= 0 && !element.matches(":disabled") && !element.closest("[inert]") &&
+    element.getClientRects().length > 0 && getComputedStyle(element).visibility === "visible"
+  );
+}
 
-    function handleKeyDown(event:KeyboardEvent){
-      const openBackdrops=Array.from(document.querySelectorAll(".dialog-backdrop"));
-      if(openBackdrops.at(-1)!==backdropRef.current)return;
-      if(event.key==="Escape"){
+export function Modal({ children, onDismiss }: { children: ReactNode; onDismiss: () => void }) {
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const dismissRef = useRef(onDismiss);
+  useEffect(() => { dismissRef.current = onDismiss; }, [onDismiss]);
+
+  useEffect(() => {
+    const root = backdropRef.current;
+    if (!root) return;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const isTop = () => Array.from(document.querySelectorAll(".dialog-backdrop")).at(-1) === root;
+
+    function focusInside() {
+      if (!root || !isTop()) return;
+      const initial = root.querySelector<HTMLElement>('[autofocus], [tabindex="-1"]');
+      if (initial?.getClientRects().length && !initial.matches(":disabled")) initial.focus();
+      if (!root.contains(document.activeElement)) (tabStops(root)[0] ?? root).focus();
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (!root || !isTop() || event.defaultPrevented || event.isComposing) return;
+      if (event.key === "Escape") {
         event.preventDefault();
         dismissRef.current();
         return;
       }
-      if(event.key!=="Tab")return;
-      const focusable=Array.from(backdropRef.current?.querySelectorAll<HTMLElement>(focusableSelector)??[]).filter(element=>element.getClientRects().length>0);
-      if(!focusable.length){
+      if (event.key !== "Tab") return;
+      const stops = tabStops(root);
+      const current = stops.findIndex(element => element === document.activeElement);
+      if (current < 0 || (event.shiftKey ? current === 0 : current === stops.length - 1)) {
         event.preventDefault();
-        return;
-      }
-      const first=focusable[0];
-      const last=focusable[focusable.length-1];
-      if(event.shiftKey&&document.activeElement===first){
-        event.preventDefault();
-        last.focus();
-      }else if(!event.shiftKey&&document.activeElement===last){
-        event.preventDefault();
-        first.focus();
+        (stops[event.shiftKey ? stops.length - 1 : 0] ?? root).focus();
       }
     }
 
-    const previousOverflow=document.body.style.overflow;
-    document.body.style.overflow="hidden";
-    document.addEventListener("keydown",handleKeyDown);
-    const frame=requestAnimationFrame(()=>{
-      const initial=backdropRef.current?.querySelector<HTMLElement>('[autofocus], [tabindex="-1"], input:not([type="hidden"]), select, textarea, button');
-      initial?.focus();
-    });
+    function handleFocus(event: FocusEvent) {
+      if (root && !root.contains(event.target as Node)) focusInside();
+    }
 
-    return ()=>{
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("focusin", handleFocus);
+    const frame = requestAnimationFrame(focusInside);
+
+    return () => {
       cancelAnimationFrame(frame);
-      document.body.style.overflow=previousOverflow;
-      document.removeEventListener("keydown",handleKeyDown);
-      previouslyFocused?.focus();
+      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("focusin", handleFocus);
+      document.body.style.overflow = previousOverflow;
+      if (previous?.isConnected) previous.focus();
     };
-  },[]);
+  }, []);
 
-  return <div ref={backdropRef} className="dialog-backdrop" role="presentation" onMouseDown={event=>{
-    if(event.currentTarget===event.target)onDismiss();
+  return <div ref={backdropRef} className="dialog-backdrop" role="presentation" tabIndex={-1} onMouseDown={event => {
+    if (event.currentTarget === event.target) onDismiss();
   }}>{children}</div>;
 }

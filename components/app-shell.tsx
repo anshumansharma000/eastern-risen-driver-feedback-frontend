@@ -3,12 +3,15 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Fragment,
   useCallback,
   useEffect,
   useRef,
   useState,
   type ReactNode,
 } from "react";
+import { DriverSyncContext, useDriverSync } from "./sync-summary";
+import { recordUxEvent } from "@/lib/ux-metrics";
 import { Brand } from "./brand";
 import { apiRequest, errorPresentation, getData, type ApiErrorPresentation } from "@/lib/api";
 import { ErrorAlert } from "./ui";
@@ -29,17 +32,15 @@ const driverPrimaryNav = [
 ] as const;
 const adminNav = [
   ["/admin", "Overview"],
-  ["/admin/bookings", "Bookings"],
+  ["/admin/bookings", "Bookings", "Operations"],
   ["/admin/trips", "Trips"],
   ["/admin/drivers", "Drivers"],
-  ["/admin/vendors", "Vendors"],
   ["/admin/vehicles", "Vehicles"],
+  ["/admin/vendors", "Vendors"],
+  ["/admin/feedback", "Feedback", "Feedback"],
   ["/admin/questionnaires", "Questionnaires"],
   ["/admin/consent", "Consent"],
-  ["/admin/feedback", "Feedback"],
-  // ["/admin/rewards", "Rewards"],
-  // ["/admin/reports", "Reports"],
-  ["/admin/settings", "Settings"],
+  ["/admin/settings", "Settings", "Account"],
   ["/admin/profile", "Profile"],
 ] as const;
 
@@ -58,6 +59,10 @@ export function AppShell({
   const [principal, setPrincipal] = useState<Principal | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
   const [sessionError,setSessionError]=useState<ApiErrorPresentation|null>(null);
+  const sync = useDriverSync(role === "driver" && !sessionError ? principal?.driverId ?? null : null);
+  const syncBadge = sync.count > 0 ? ` (${sync.count > 99 ? "99+" : sync.count})` : "";
+  const mobileMenuButton = useRef<HTMLButtonElement>(null);
+  const mobileMenuPanel = useRef<HTMLDivElement>(null);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const refreshIdentity = useCallback(async () => {
     try {
@@ -86,7 +91,10 @@ export function AppShell({
         setProfileMenuOpen(false);
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setProfileMenuOpen(false);
+      if (event.key === "Escape") {
+        setProfileMenuOpen(false);
+        profileMenuRef.current?.querySelector("button")?.focus();
+      }
     };
     document.addEventListener("pointerdown", close);
     document.addEventListener("keydown", escape);
@@ -95,6 +103,41 @@ export function AppShell({
       document.removeEventListener("keydown", escape);
     };
   }, [profileMenuOpen]);
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    function close(event: PointerEvent) {
+      const target = event.target as Node;
+      if (!mobileMenuPanel.current?.contains(target) && !mobileMenuButton.current?.contains(target)) {
+        setMobileNavOpen(false);
+      }
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setMobileNavOpen(false);
+        mobileMenuButton.current?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [mobileNavOpen]);
+  const bookingListStarted = useRef<number | null>(null);
+  useEffect(() => {
+    const path = normalizePath(pathname);
+    if (role !== "admin" || !principal) return;
+    if (path === "/admin/bookings") {
+      bookingListStarted.current = performance.now();
+    } else {
+      if (path === "/admin/bookings/detail" && bookingListStarted.current !== null) {
+        recordUxEvent("booking_opened", performance.now() - bookingListStarted.current);
+      }
+      bookingListStarted.current = null;
+    }
+  }, [pathname, role, principal]);
+
   async function logout() {
     setProfileMenuOpen(false);
     try {
@@ -105,18 +148,20 @@ export function AppShell({
   }
   const navigation = (label: string) => (
     <nav className="side-nav" aria-label={label}>
-      {nav.map(([href, itemLabel]) => {
+      {nav.map(([href, itemLabel, heading]) => {
         const active = navigationActive(pathname, href, role);
         return (
+          <Fragment key={href}>
+          {heading && <h2 className="nav-group-title">{heading}</h2>}
           <Link
             onClick={() => setMobileNavOpen(false)}
-            key={href}
             href={href}
             data-active={active}
             aria-current={active ? "page" : undefined}
           >
-            {itemLabel}
+            {itemLabel}{href === "/driver/pending-sync" && syncBadge}
           </Link>
+          </Fragment>
         );
       })}
     </nav>
@@ -187,7 +232,7 @@ export function AppShell({
                 aria-haspopup="dialog"
                 aria-expanded={profileMenuOpen}
                 aria-controls={`${role}-account-menu`}
-                onClick={() => setProfileMenuOpen((current) => !current)}
+                onClick={() => { setMobileNavOpen(false); setProfileMenuOpen((current) => !current); }}
               >
                 {initials}
               </button>
@@ -235,10 +280,11 @@ export function AppShell({
             {role === "admin" && (
               <button
                 className="mobile-menu-button"
+                ref={mobileMenuButton}
                 type="button"
                 aria-expanded={mobileNavOpen}
                 aria-controls="mobile-navigation"
-                onClick={() => setMobileNavOpen((current) => !current)}
+                onClick={() => { setProfileMenuOpen(false); setMobileNavOpen((current) => !current); }}
               >
                 {mobileNavOpen ? "Close" : "Menu"}
               </button>
@@ -246,7 +292,7 @@ export function AppShell({
           </div>
         </header>
         {mobileNavOpen && (
-          <div className="mobile-nav-panel" id="mobile-navigation">
+          <div className="mobile-nav-panel" id="mobile-navigation" ref={mobileMenuPanel}>
             {navigation(`${role} mobile navigation`)}
             <button
               type="button"
@@ -257,7 +303,7 @@ export function AppShell({
             </button>
           </div>
         )}
-        {children}
+        <DriverSyncContext.Provider value={sync}>{children}</DriverSyncContext.Provider>
       </div>
       {role === "driver" && (
         <nav
@@ -274,7 +320,7 @@ export function AppShell({
                 aria-current={active ? "page" : undefined}
               >
                 <DriverNavIcon name={icon} />
-                <span>{label}</span>
+                <span>{label}{href === "/driver/pending-sync" && syncBadge}</span>
               </Link>
             );
           })}

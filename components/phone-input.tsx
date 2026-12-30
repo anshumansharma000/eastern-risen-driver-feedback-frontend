@@ -29,6 +29,8 @@ export function PhoneInput({ name, label, required = true, defaultValue, value, 
   const helpId = `${name}-help`;
   const previewId = `${name}-preview`;
   const displayedError = error || (parsed.invalid ? PHONE_ERROR : undefined);
+  const invalidCode = !!state.raw && !/^\+?[1-9]\d{0,2}$/.test(state.callingCode);
+  const countryDescription = invalidCode ? `${helpId} ${errorId}` : helpId;
 
   function update(raw: string, callingCode = state.callingCode, format = false) {
     const next = parsePhoneInput(raw, callingCode);
@@ -39,15 +41,15 @@ export function PhoneInput({ name, label, required = true, defaultValue, value, 
   return <div className="field phone-field">
     <label htmlFor={`${name}-national`}>{label}{!required && " (optional)"}</label>
     <div className="phone-input-row">
-      <input className="input phone-country" id={`${name}-code`} name={`${name}Country`} type="tel" inputMode="tel" autoComplete="tel-country-code" list={`${name}-country-codes`} aria-label={`${label} country code`} value={state.callingCode} maxLength={4} aria-describedby={`${helpId} ${previewId}`} onChange={event => update(state.raw, event.target.value)} onBlur={() => update(state.raw, state.callingCode, true)} />
+      <input className="input phone-country" id={`${name}-code`} name={`${name}Country`} type="tel" inputMode="tel" autoComplete="tel-country-code" list={`${name}-country-codes`} aria-label={`${label} country code`} value={state.callingCode} maxLength={4} aria-invalid={invalidCode} aria-describedby={countryDescription} onChange={event => update(state.raw, event.target.value)} onBlur={() => update(state.raw, state.callingCode, true)} />
       <datalist id={`${name}-country-codes`}>
         {PHONE_COUNTRIES.filter((country,index,countries) => countries.findIndex(other => other.callingCode === country.callingCode) === index).map(country => <option key={country.iso} value={`+${country.callingCode}`}>{country.name}</option>)}
       </datalist>
-      <input className="input" id={`${name}-national`} type="tel" inputMode="tel" autoComplete="tel-national" required={required} value={state.raw} maxLength={32} aria-invalid={Boolean(displayedError)} aria-describedby={`${helpId} ${previewId}${displayedError ? ` ${errorId}` : ""}`} onChange={event => update(event.target.value)} onBlur={() => update(state.raw, state.callingCode, true)} />
+      <input className="input" id={`${name}-national`} type="tel" inputMode="tel" autoComplete="tel-national" required={required} value={state.raw} maxLength={32} aria-invalid={Boolean(displayedError)} aria-describedby={`${helpId}${displayedError ? ` ${errorId}` : submittedValue ? ` ${previewId}` : ""}`} onChange={event => update(event.target.value)} onBlur={() => update(state.raw, state.callingCode, true)} />
     </div>
     <input type="hidden" name={name} value={submittedValue} />
     <small id={helpId}>{PHONE_HELP}</small>
-    <small id={previewId} className="phone-preview" role="status">{submittedValue && !parsed.invalid ? `Number to use: ${submittedValue}` : "Country code can be edited above."}</small>
+    <small id={previewId} className="phone-preview" role="status">{submittedValue && !parsed.invalid ? `Number to use: ${submittedValue}` : null}</small>
     {displayedError && <small className="field-error" id={errorId} role="alert">{displayedError}</small>}
   </div>;
 }

@@ -11,6 +11,8 @@ import {
 import { getData } from "@/lib/api";
 import {
   settingsPath,
+  deliveryLabel,
+  type DriverInvitation,
   recipientsFor,
   sendInvitations,
   type WhatsAppSettings,
@@ -29,6 +31,30 @@ export function useBookingDelivery() {
     driverConfigured: settings?.driverConfigured === true,
     sender: settings?.sender ?? null,
   };
+}
+
+export function useDriverInvitations(bookingId: string, enabled: boolean) {
+  const [invitations, setInvitations] = useState<DriverInvitation[]>([]);
+  const [unavailable, setUnavailable] = useState(false);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    if (!enabled) return;
+    const controller = new AbortController();
+    getData<DriverInvitation[]>(
+      `/api/v1/admin/timeline/bookings/${encodeURIComponent(bookingId)}/driver-whatsapp-status`,
+      { signal: controller.signal, cache: "no-store" },
+    ).then(rows => {
+      if (controller.signal.aborted) return;
+      setInvitations(rows);
+      setUnavailable(false);
+    }).catch(() => {
+      if (controller.signal.aborted) return;
+      setInvitations([]);
+      setUnavailable(true);
+    });
+    return () => controller.abort();
+  }, [bookingId, enabled, revision]);
+  return { invitations, unavailable, refresh: () => setRevision(value => value + 1) };
 }
 
 function useSettings() {
@@ -123,7 +149,7 @@ export function WhatsAppPreferences() {
           )}
         </>
       )}
-      <small role="status">{notice}</small>
+      <small role="status">{saving ? "Saving…" : notice}</small>
     </section>
   );
 }
@@ -277,7 +303,7 @@ export function DeliveryDialog({
               ? "No direct sends yet."
               : logs.map((log) => (
                   <p key={log.id}>
-                    •••• {log.suffix} · {log.status}{" "}
+                    •••• {log.suffix} · {deliveryLabel(log.status)}{" "}
                     {log.error && `(Twilio ${log.error})`} ·{" "}
                     {new Date(log.createdAt).toLocaleString()}
                   </p>

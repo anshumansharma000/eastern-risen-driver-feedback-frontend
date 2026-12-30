@@ -1,6 +1,9 @@
 "use client";
 
+import { returnToList } from "@/lib/admin-list-navigation";
+
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { AdminDriver, DriverSource, LifecycleStatus, Vendor } from "@/lib/contracts";
 import { getAdminDriver, passwordValidation, resetAdminDriverPassword } from "@/lib/account-api";
@@ -16,6 +19,7 @@ import { phoneError } from "@/lib/phone";
 type Notice = ApiErrorPresentation | null;
 
 export function AdminDriverDetail({ driverId }: { driverId: string }) {
+  const backHref = returnToList("drivers", useSearchParams());
   const [driver, setDriver] = useState<AdminDriver | null>(null);
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [source, setSource] = useState<DriverSource>("AGENCY");
@@ -99,12 +103,12 @@ export function AdminDriverDetail({ driverId }: { driverId: string }) {
     } finally { setResetBusy(false); }
   }
 
-  if (notFound) return <><Link className="text-link feedback-back" href="/admin/drivers">← Back to drivers</Link><EmptyState title="Driver not found">This driver is no longer available. Refresh the directory before continuing.</EmptyState></>;
+  if (notFound) return <><Link className="text-link feedback-back" href={backHref}>← Back to drivers</Link><EmptyState title="Driver not found">This driver is no longer available. Refresh the directory before continuing.</EmptyState></>;
   if (!driver && !error) return <LoadingCards />;
   if (!driver) return <><ErrorAlert {...error!} /><button className="button button-secondary" onClick={() => void load()}>Try again</button></>;
   const state = lifecycleStatus[driver.status];
   return <>
-    <Link className="text-link feedback-back" href="/admin/drivers">← Back to drivers</Link>
+    <Link className="text-link feedback-back" href={backHref}>← Back to drivers</Link>
     <div className="page-header"><div><p className="eyebrow">Driver account</p><h1>{driver.displayName}</h1><p>{driver.driverCode} · {driver.email}</p></div><StatusBadge {...state} /></div>
     <div className="toolbar detail-actions">
       {driver.status !== "ARCHIVED" && <><button className="button button-secondary" disabled={busy} onClick={() => { setDialogError(null); setPhoneFieldError(""); setEditing(true); }}>Manage settings and leave</button><button className="button button-danger" disabled={busy} onClick={() => { setResetComplete(false); setResetError(null); setResetOpen(true); }}>Reset driver password</button></>}

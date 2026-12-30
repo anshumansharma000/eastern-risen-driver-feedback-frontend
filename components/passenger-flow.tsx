@@ -11,13 +11,15 @@ import { formatTripRange } from "@/lib/status";
 import { passengerTokenFromSearch } from "@/lib/feedback-link";
 import { formatPhotoSize, omitPhotoForOffline, PHOTO_ACCEPT, photoErrorMessage, uploadPassengerPhoto, validatePhotoFile, type CompletedPhotoResponse } from "@/lib/photo-upload";
 import { ErrorAlert, FormErrorSummary } from "./ui";
+import "./passenger-flow.css";
+import { useFeedbackMetrics } from "@/lib/ux-metrics";
 import { PhoneInput } from "./phone-input";
 import { FeedbackBrandingHeader } from "./feedback-branding-header";
 import { PassengerDraft, readPassengerContext } from "@/lib/group-feedback";
 import { passengerDetailsErrors, passengerRespondent, type PassengerDetails } from "@/lib/passenger-details";
 
 type Details=PassengerDetails;
-type Stage="loading"|"details"|"questions"|"review"|"photo"|"submitting"|"complete"|"problem";
+type Stage="loading"|"details"|"questions"|"review"|"submitting"|"complete"|"problem";
 type ProblemKind="expired"|"unavailable"|"missing"|"generic";
 type ScopedPassengerQuestion=PassengerQuestion&{sectionTitle:string;purpose:QuestionnairePurpose};
 type PhotoState=
@@ -35,10 +37,36 @@ function isAnswered(question:PassengerQuestion,value:AnswerValue|undefined){if(v
 
 function QuestionControl({question,value,onChange,error}:{question:PassengerQuestion;value:AnswerValue|undefined;onChange:(v:AnswerValue)=>void;error?:string}){
   const id=`question-${question.id}`;
-  if(question.questionType==="STAR_RATING"){const min=question.scoreMin??1,max=question.scoreMax??5;return <fieldset className="question" id={id} tabIndex={-1} aria-invalid={!!error} aria-describedby={error?`${id}-error`:undefined}><legend><h2>{question.prompt} {question.isRequired&&<span aria-label="required">*</span>}</h2></legend><div className="rating">{Array.from({length:max-min+1},(_,index)=>min+index).map(score=><button key={score} type="button" aria-pressed={value===score} data-highlighted={typeof value==="number"&&score<=value} aria-label={`${score} out of ${max}`} onClick={()=>onChange(score)}>★<span className="sr-only">{score}</span></button>)}</div>{error&&<div className="alert" id={`${id}-error`}>{error}</div>}</fieldset>}
-  if(question.questionType==="TEXT")return <div className="question"><label htmlFor={id}><h2>{question.prompt} {question.isRequired&&<span aria-label="required">*</span>}</h2></label><textarea className="textarea" id={id} value={typeof value==="string"?value:""} onChange={e=>onChange(e.target.value)} aria-invalid={!!error} aria-describedby={error?`${id}-error`:undefined}/>{error&&<div className="alert" id={`${id}-error`}>{error}</div>}</div>;
-  if(question.questionType==="YES_NO")return <fieldset className="question" id={id} tabIndex={-1} aria-invalid={!!error} aria-describedby={error?`${id}-error`:undefined}><legend><h2>{question.prompt} {question.isRequired&&<span aria-label="required">*</span>}</h2></legend><div className="choice-grid">{[{label:"Yes",value:true},{label:"No",value:false}].map(option=><label className="choice" key={option.label}><input type="radio" name={id} checked={value===option.value} onChange={()=>onChange(option.value)}/><span>{option.label}</span></label>)}</div>{error&&<div className="alert" id={`${id}-error`} role="alert">{error}</div>}</fieldset>;
-  const multiple=question.questionType==="MULTIPLE_CHOICE";return <fieldset className="question" id={id} tabIndex={-1} aria-invalid={!!error} aria-describedby={error?`${id}-error`:undefined}><legend><h2>{question.prompt} {question.isRequired&&<span aria-label="required">*</span>}</h2></legend><div className="choice-grid">{question.options.map(option=>{const checked=multiple?Array.isArray(value)&&value.includes(option.valueKey):value===option.valueKey;return <label className="choice" key={option.valueKey}><input type={multiple?"checkbox":"radio"} name={id} checked={checked} onChange={()=>{if(multiple){const current=Array.isArray(value)?value:[];onChange(checked?current.filter(k=>k!==option.valueKey):[...current,option.valueKey])}else onChange(option.valueKey)}}/><span>{question.questionType==="EMOJI_RATING"&&<span aria-hidden="true">{["○","◔","◑","◕","●"][question.options.indexOf(option)]||"●"} </span>}{option.label}</span></label>})}</div>{error&&<div className="alert" id={`${id}-error`} role="alert">{error}</div>}</fieldset>;
+  if (question.questionType === "STAR_RATING") {
+    const min = question.scoreMin ?? 1;
+    const max = question.scoreMax ?? 5;
+    const scores = Array.from({length:max-min+1}, (_,index) => min+index);
+    return <fieldset className="question" id={id} tabIndex={-1} aria-invalid={!!error}
+      aria-describedby={error ? `${id}-error` : undefined}>
+      <legend><h2>{question.prompt} {question.isRequired&&<span aria-label="required">*</span>}</h2></legend>
+      <div className="rating">
+        {scores.map(score => <button key={score} type="button" aria-pressed={value===score}
+          data-highlighted={typeof value==="number"&&score<=value}
+          aria-label={`${score} out of ${max}`} onClick={()=>onChange(score)}
+          onKeyDown={event => {
+            const direction = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1
+              : event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : 0;
+            if (!direction && event.key !== "Home" && event.key !== "End") return;
+            event.preventDefault();
+            const next = event.key === "Home" ? min : event.key === "End" ? max
+              : Math.max(min, Math.min(max, score + direction));
+            event.currentTarget.parentElement?.querySelectorAll("button")[next-min]?.focus();
+          }}>
+          <span aria-hidden="true">★</span>
+        </button>)}
+      </div>
+      <p className="rating-caption" role="status">{typeof value === "number" ? `${value} out of ${max}` : `Choose a rating from ${min} to ${max}.`}</p>
+      {error&&<div className="alert" id={`${id}-error`}>{error}</div>}
+    </fieldset>
+  }
+  if(question.questionType==="TEXT")return <div className="question"><label htmlFor={id}><h2>{question.prompt} {question.isRequired&&<span aria-label="required">*</span>}</h2></label><textarea className="textarea" id={id} aria-required={question.isRequired} value={typeof value==="string"?value:""} onChange={e=>onChange(e.target.value)} aria-invalid={!!error} aria-describedby={error?`${id}-error`:undefined}/>{error&&<div className="alert" id={`${id}-error`}>{error}</div>}</div>;
+  if(question.questionType==="YES_NO")return <fieldset className="question" id={id} tabIndex={-1} aria-invalid={!!error} aria-describedby={error?`${id}-error`:undefined}><legend><h2>{question.prompt} {question.isRequired&&<span aria-label="required">*</span>}</h2></legend><div className="choice-grid">{[{label:"Yes",value:true},{label:"No",value:false}].map(option=><label className="choice" key={option.label}><input type="radio" required={question.isRequired} name={id} checked={value===option.value} onChange={()=>onChange(option.value)}/><span>{option.label}</span></label>)}</div>{error&&<div className="alert" id={`${id}-error`} role="alert">{error}</div>}</fieldset>;
+  const multiple=question.questionType==="MULTIPLE_CHOICE";return <fieldset className="question" id={id} tabIndex={-1} aria-invalid={!!error} aria-describedby={error?`${id}-error`:undefined}><legend><h2>{question.prompt} {question.isRequired&&<span aria-label="required">*</span>}</h2></legend><div className="choice-grid">{question.options.map(option=>{const checked=multiple?Array.isArray(value)&&value.includes(option.valueKey):value===option.valueKey;return <label className="choice" key={option.valueKey}><input type={multiple?"checkbox":"radio"} required={!multiple&&question.isRequired} name={id} checked={checked} onChange={()=>{if(multiple){const current=Array.isArray(value)?value:[];onChange(checked?current.filter(k=>k!==option.valueKey):[...current,option.valueKey])}else onChange(option.valueKey)}}/><span>{question.questionType==="EMOJI_RATING"&&<span aria-hidden="true">{["○","◔","◑","◕","●"][question.options.indexOf(option)]||"●"} </span>}{option.label}</span></label>})}</div>{error&&<div className="alert" id={`${id}-error`} role="alert">{error}</div>}</fieldset>;
 }
 
 export function PassengerFlow(){
@@ -50,6 +78,10 @@ export function PassengerFlow(){
   const [details,setDetails]=useState<Details>(emptyDetails);
   const [answers,setAnswers]=useState<Record<string,AnswerValue>>({});
   const [questionIndex,setQuestionIndex]=useState(0);
+  const [editing,setEditing]=useState<{id:string;original:AnswerValue | undefined} | null>(null);
+  const editButton = useRef<HTMLButtonElement | null>(null);
+  const returnToEdit = useRef(false);
+
   const [error,setError]=useState<ApiErrorPresentation|null>(null);
   const [problemKind,setProblemKind]=useState<ProblemKind>("generic");
   const [fieldErrors,setFieldErrors]=useState<Record<string,string>>({});
@@ -63,12 +95,14 @@ export function PassengerFlow(){
   const submissionId=useRef<string|null>(null);
   const draft=useRef<PassengerDraft|null>(null);
   const [retryLocked,setRetryLocked]=useState(false);
+  const [savedOnDevice,setSavedOnDevice]=useState<"saved"|"without-photo"|null>(null);
   const submissionInFlight=useRef(false);
+  useFeedbackMetrics(stage, photo.kind, Boolean(savedOnDevice));
   const [access]=useState(()=>{if(typeof window==="undefined")return null;const linkToken=passengerTokenFromSearch(window.location.search);if(linkToken)return{token:linkToken,sharedLink:true};const handoff=getHandoff();return handoff?{token:handoff.token,sharedLink:false}:null});
   const token=access?.token??null,sharedLink=access?.sharedLink??false;
   const questions=useMemo<ScopedPassengerQuestion[]>(()=>context?.questionnaire.sections.flatMap((section)=>section.questions.map((question)=>({...question,sectionTitle:section.title,purpose:section.purpose})))??[],[context]);
-  const totalSteps=questions.length+3;
-  const currentStep=stage==="details"?1:stage==="questions"?questionIndex+2:stage==="review"?Math.max(2,totalSteps-1):totalSteps;
+  const totalSteps=questions.length+2;
+  const currentStep=stage==="details"?1:stage==="questions"?questionIndex+2:totalSteps;
   const previewUrl="previewUrl" in photo?photo.previewUrl:undefined;
 
   function revealAndFocus(target:HTMLElement|null|undefined){
@@ -85,22 +119,56 @@ export function PassengerFlow(){
     const screen=screenRef.current;
     const invalid=Object.keys(fieldErrors).length ? screen?.querySelector<HTMLElement>('[aria-invalid="true"]') : null;
     const alert=error ? screen?.querySelector<HTMLElement>('[data-feedback-error], #passenger-error-summary') : null;
-    revealAndFocus(invalid||alert||screen?.querySelector<HTMLElement>("h1, h2"));
-  },[stage,questionIndex,fieldErrors,error]);
+    const returnTarget = stage === "review" && returnToEdit.current ? editButton.current : null;
+    returnToEdit.current = false;
+    if (stage === "details" && !feedbackStarted && !invalid && !alert) return;
+    revealAndFocus(invalid||alert||returnTarget||screen?.querySelector<HTMLElement>("h1, h2"));
+  },[stage,questionIndex,fieldErrors,error,feedbackStarted]);
   useEffect(()=>{
     if(photo.kind==="error")revealAndFocus(screenRef.current?.querySelector<HTMLElement>(".photo-error"));
   },[photo]);
 
   const loadContext=useCallback(async()=>{if(!token){setProblemKind("missing");setError({message:"This feedback link is missing its access token. Ask the driver for the complete link."});setStage("problem");return}setStage("loading");setError(null);try{const response=await apiRequest<{data:PassengerContext}>("/api/v1/passenger/feedback/context",{passengerToken:token});setContext(readPassengerContext(response.data));setBranding(response.data.feedbackBranding);setProblemKind("generic");setStage("details")}catch(cause){const kind:ProblemKind=cause instanceof ApiError&&cause.code==="FEEDBACK_HANDOFF_INVALID"?"expired":cause instanceof ApiError&&(cause.status===404||cause.code==="FEEDBACK_HANDOFF_UNAVAILABLE")?"unavailable":"generic";setProblemKind(kind);setError({...errorPresentation(cause),message:cause instanceof ApiError&&cause.status===404?"This journey is unavailable.":errorMessage(cause)});setStage("problem")}},[token]);
   useEffect(()=>{queueMicrotask(()=>void loadContext())},[loadContext]);
-  useEffect(()=>{const warn=(event:BeforeUnloadEvent)=>{if(draft.current||["details","questions","review","photo","submitting"].includes(stage)){event.preventDefault();event.returnValue=""}};window.addEventListener("beforeunload",warn);return()=>window.removeEventListener("beforeunload",warn)},[stage]);
+  useEffect(()=>{const warn=(event:BeforeUnloadEvent)=>{if(draft.current||["details","questions","review","submitting"].includes(stage)){event.preventDefault();event.returnValue=""}};window.addEventListener("beforeunload",warn);return()=>window.removeEventListener("beforeunload",warn)},[stage]);
   useEffect(()=>()=>{if(previewUrl)URL.revokeObjectURL(previewUrl)},[previewUrl]);
   useEffect(()=>()=>photoAbort.current?.abort(),[]);
 
   const progress=Math.min(100,Math.round(currentStep/Math.max(totalSteps,1)*100));
   function validateDetails(){const errors=passengerDetailsErrors(details);setFieldErrors(errors);return Object.keys(errors).length===0}
-  async function nextFromDetails(){if(!validateDetails()||!token)return;setFieldErrors({});setBackendSummary([]);setError(null);if(feedbackStarted){setStage(questions.length?"questions":"review");return}setStartingQuestions(true);try{await apiRequest<{data:PassengerFeedbackStart}>("/api/v1/passenger/feedback/start",{method:"POST",passengerToken:token});setFeedbackStarted(true);setStage(questions.length?"questions":"review")}catch(cause){setError({...errorPresentation(cause),message:cause instanceof ApiError&&cause.status===404?"This journey is unavailable.":errorMessage(cause)});if(cause instanceof ApiError&&cause.code==="FEEDBACK_HANDOFF_INVALID"){setProblemKind("expired");setStage("problem")}else if(cause instanceof ApiError&&(cause.status===404||cause.code==="FEEDBACK_HANDOFF_UNAVAILABLE"||cause.code==="ENGAGEMENT_FEEDBACK_ALREADY_SUBMITTED")){setProblemKind("unavailable");setStage("problem")}}finally{setStartingQuestions(false)}}
-  function nextQuestion(){const q=questions[questionIndex];if(!q){setStage("review");return}if(q.isRequired&&!isAnswered(q,answers[q.id])){setFieldErrors({[q.id]:"Choose or enter an answer before continuing."});return}setFieldErrors({});if(questionIndex<questions.length-1)setQuestionIndex(i=>i+1);else setStage("review")}
+  async function nextFromDetails(){if(!validateDetails()||!token)return;setFieldErrors({});setBackendSummary([]);setError(null);if(feedbackStarted){setQuestionIndex(Math.max(0,questions.length-1));setStage(questions.length?"questions":"review");return}setStartingQuestions(true);try{await apiRequest<{data:PassengerFeedbackStart}>("/api/v1/passenger/feedback/start",{method:"POST",passengerToken:token});setFeedbackStarted(true);setStage(questions.length?"questions":"review")}catch(cause){setError({...errorPresentation(cause),message:cause instanceof ApiError&&cause.status===404?"This journey is unavailable.":errorMessage(cause)});if(cause instanceof ApiError&&cause.code==="FEEDBACK_HANDOFF_INVALID"){setProblemKind("expired");setStage("problem")}else if(cause instanceof ApiError&&(cause.status===404||cause.code==="FEEDBACK_HANDOFF_UNAVAILABLE"||cause.code==="ENGAGEMENT_FEEDBACK_ALREADY_SUBMITTED")){setProblemKind("unavailable");setStage("problem")}}finally{setStartingQuestions(false)}}
+  function editAnswer(index:number) {
+    const question = questions[index];
+    setEditing({id: question.id, original: answers[question.id]});
+    setQuestionIndex(index);
+    setFieldErrors({});
+    setBackendSummary([]);
+    setError(null);
+    setStage("questions");
+  }
+  function finishEdit(cancel:boolean) {
+    if (!editing) return;
+    if (cancel) {
+      const restored = {...answers};
+      if (editing.original === undefined) delete restored[editing.id];
+      else restored[editing.id] = editing.original;
+      setAnswers(restored);
+    }
+    returnToEdit.current = true;
+    setEditing(null);
+    setStage("review");
+  }
+  function nextQuestion(){
+    const question = questions[questionIndex];
+    if (question?.isRequired && !isAnswered(question, answers[question.id])) {
+      setFieldErrors({[question.id]:"Choose or enter an answer before continuing."});
+      return;
+    }
+    setFieldErrors({});
+    if (editing) finishEdit(false);
+    else if (questionIndex < questions.length-1) setQuestionIndex(i=>i+1);
+    else setStage("review");
+  }
   function previousQuestion(){setFieldErrors({});if(questionIndex>0)setQuestionIndex(i=>i-1);else setStage("details")}
   const builtAnswers=useMemo<FeedbackAnswer[]>(()=>questions.filter(q=>isAnswered(q,answers[q.id])).map(q=>({questionId:q.id,value:answers[q.id]})),[answers,questions]);
 
@@ -114,7 +182,51 @@ export function PassengerFlow(){
   async function completeOnce(photoId:string){if(!token)return;await apiRequest<CompletedPhotoResponse>(`/api/v1/passenger/feedback/photo-uploads/${encodeURIComponent(photoId)}/complete`,{method:"POST",passengerToken:token,timeoutMs:30000})}
   async function sendOnline(envelope:SubmitFeedbackRequest){if(!token)return;try{await apiRequest<{data:SubmissionReceipt}>("/api/v1/passenger/feedback/submissions",{method:"POST",passengerToken:token,body:JSON.stringify(envelope),timeoutMs:15000})}catch(cause){if(cause instanceof ApiError&&cause.code==="PHOTO_NOT_READY"&&envelope.photoId){await completeOnce(envelope.photoId);await apiRequest<{data:SubmissionReceipt}>("/api/v1/passenger/feedback/submissions",{method:"POST",passengerToken:token,body:JSON.stringify(envelope),timeoutMs:15000});return}throw cause}}
   function showSubmissionFieldErrors(cause:ApiError,envelope:SubmitFeedbackRequest){if(!cause.fieldErrors.length)return false;const next:Record<string,string>={};let firstDetail:string|undefined;let firstQuestion=-1;for(const issue of cause.fieldErrors){const detail=issue.field.match(/^respondent\.(name|phone|email|consentAccepted)$/)?.[1];if(detail){const key=detail==="consentAccepted"?"consent":detail;next[key]=issue.message;firstDetail??=key;continue}const answerIndex=Number(issue.field.match(/^answers\.(\d+)(?:\.|$)/)?.[1]);if(Number.isInteger(answerIndex)&&envelope.answers[answerIndex]){const questionId=envelope.answers[answerIndex].questionId;next[questionId]=issue.message;const index=questions.findIndex(question=>question.id===questionId);if(firstQuestion<0)firstQuestion=index}}setFieldErrors(next);setBackendSummary(cause.fieldErrors);if(firstDetail){setStage("details");}else if(firstQuestion>=0){setQuestionIndex(firstQuestion);setStage("questions");}else setStage("review");return true}
-  async function submit(photoId?:string){if(!context||!token||submissionInFlight.current)return;const detailErrors=passengerDetailsErrors(details);if(Object.keys(detailErrors).length){setFieldErrors(detailErrors);setStage("details");return}const requiredMissing=questions.some(q=>q.isRequired&&!isAnswered(q,answers[q.id]));if(requiredMissing){const index=questions.findIndex(q=>q.isRequired&&!isAnswered(q,answers[q.id]));setFieldErrors({[questions[index].id]:"Choose or enter an answer before continuing."});setStage("questions");setQuestionIndex(index);return}submissionInFlight.current=true;cancelPhotoOperation();setStage("submitting");setError(null);setBackendSummary([]);const envelope=makeEnvelope(photoId);try{if(!navigator.onLine){if(sharedLink)throw new ApiError(0,"NETWORK_UNAVAILABLE","The service could not be reached.",undefined,undefined,"transport");await enqueue(token,context.allowMultipleSubmissions?envelope:omitPhotoForOffline(envelope))}else{try{await sendOnline(envelope)}catch(cause){if(!sharedLink&&isRetryable(cause))await enqueue(token,context.allowMultipleSubmissions?envelope:omitPhotoForOffline(envelope));else throw cause}}setDetails(emptyDetails);setAnswers({});if(!context.allowMultipleSubmissions)setContext(null);setPhoto({kind:"empty"});submissionId.current=null;draft.current=null;setRetryLocked(false);if(!context.allowMultipleSubmissions){clearHandoff();const basePath=process.env.NEXT_PUBLIC_BASE_PATH??"";history.replaceState(null,"",`${basePath}/feedback/hand-back/`);}setStage("complete")}catch(cause){
+  async function submit(photoId?:string) {
+    if (!context || !token || submissionInFlight.current) return;
+    const detailErrors = passengerDetailsErrors(details);
+    if (Object.keys(detailErrors).length) {
+      setFieldErrors(detailErrors);
+      setStage("details");
+      return;
+    }
+    const index = questions.findIndex(q => q.isRequired && !isAnswered(q, answers[q.id]));
+    if (index >= 0) {
+      setFieldErrors({[questions[index].id]:"Choose or enter an answer before continuing."});
+      setStage("questions");
+      setQuestionIndex(index);
+      return;
+    }
+    submissionInFlight.current = true;
+    cancelPhotoOperation();
+    setStage("submitting");
+    setError(null);
+    setBackendSummary([]);
+    const envelope = makeEnvelope(photoId);
+    const queued = context.allowMultipleSubmissions ? envelope : omitPhotoForOffline(envelope);
+    try {
+      try {
+        if (!navigator.onLine) throw new ApiError(0,"NETWORK_UNAVAILABLE","The service could not be reached.",undefined,undefined,"transport");
+        await sendOnline(envelope);
+      } catch (cause) {
+        if (sharedLink || !isRetryable(cause)) throw cause;
+        await enqueue(token, queued);
+        setSavedOnDevice(envelope.photoId && !queued.photoId ? "without-photo" : "saved");
+      }
+      setDetails(emptyDetails);
+      setAnswers({});
+      if (!context.allowMultipleSubmissions) setContext(null);
+      setPhoto({kind:"empty"});
+      submissionId.current = null;
+      draft.current = null;
+      setRetryLocked(false);
+      if (!context.allowMultipleSubmissions) {
+        clearHandoff();
+        const basePath=process.env.NEXT_PUBLIC_BASE_PATH??"";
+        history.replaceState(null,"",`${basePath}/feedback/hand-back/`);
+      }
+      setStage("complete");
+    } catch (cause) {
     if(cause instanceof ApiError && ["RESPONDENT_FEEDBACK_ALREADY_SUBMITTED","CLIENT_SUBMISSION_ID_CONFLICT","RESPONDENT_PHONE_INVALID"].includes(cause.code)) {
       setError(errorPresentation(cause));
       if(cause.code==="CLIENT_SUBMISSION_ID_CONFLICT") {setRetryLocked(true);setStage("review");return;}
@@ -122,21 +234,67 @@ export function PassengerFlow(){
       setFieldErrors({phone:cause.userMessage});setError(null);setStage("details");return;
     }
     if(isRetryable(cause)){setRetryLocked(true);setError(errorPresentation(cause));setStage("review");return;}
-    if(cause instanceof ApiError&&cause.code==="ENGAGEMENT_FEEDBACK_ALREADY_SUBMITTED"){setProblemKind("unavailable");setError(errorPresentation(cause));setStage("problem");return}if(terminalPhotoError(cause))return;if(cause instanceof ApiError&&showSubmissionFieldErrors(cause,envelope)){draft.current?.correctRejectedPayload();setRetryLocked(false);setError(errorPresentation(cause));return}if(photoId){draft.current?.correctRejectedPayload();setPhoto(current=>({kind:"error",...("file" in current?{file:current.file}:{}),...(current.kind!=="empty"&&"previewUrl" in current?{previewUrl:current.previewUrl}:{}),photoId,message:photoErrorMessage(cause),retry:"submit"}));setStage("photo");return}setError({...errorPresentation(cause),message:cause instanceof ApiError&&cause.status===404?"This journey is unavailable.":errorMessage(cause)});setStage("review")}finally{submissionInFlight.current=false}}
+    if(cause instanceof ApiError&&cause.code==="ENGAGEMENT_FEEDBACK_ALREADY_SUBMITTED"){setProblemKind("unavailable");setError(errorPresentation(cause));setStage("problem");return}if(terminalPhotoError(cause))return;if(cause instanceof ApiError&&showSubmissionFieldErrors(cause,envelope)){draft.current?.correctRejectedPayload();setRetryLocked(false);setError(errorPresentation(cause));return}if(photoId){draft.current?.correctRejectedPayload();setPhoto(current=>({kind:"error",...("file" in current?{file:current.file}:{}),...(current.kind!=="empty"&&"previewUrl" in current?{previewUrl:current.previewUrl}:{}),photoId,message:photoErrorMessage(cause),retry:"submit"}));setStage("review");return}setError({...errorPresentation(cause),message:cause instanceof ApiError&&cause.status===404?"This journey is unavailable.":errorMessage(cause)});setStage("review")}finally{submissionInFlight.current=false}}
   function retryPhoto(){if(photo.kind!=="error")return;if(photo.retry==="submit"&&photo.photoId)void submit(photo.photoId);else void uploadPhoto()}
-  function skipPhoto(){draft.current?.correctRejectedPayload();removePhoto();void submit()}
+  function skipPhoto(){
+    draft.current?.correctRejectedPayload();
+    removePhoto();
+    void submit();
+  }
 
   if(stage==="loading")return <main className="passenger-page"><div className="passenger-shell" ref={screenRef}><header className="passenger-head"><FeedbackBrandingHeader branding={branding}/><span className="secure-note">Preparing private feedback</span></header><div className="skeleton"/><div className="skeleton" style={{marginTop:"1rem"}}/></div></main>;
-  if(stage==="complete")return <main className="passenger-page"><div className="passenger-shell" ref={screenRef}><header className="passenger-head"><FeedbackBrandingHeader branding={branding}/></header><section className="completion"><div className="completion-mark" aria-hidden="true">✓</div><h1>Thank you for sharing your journey.</h1><p>Your feedback helps improve future journeys.</p>{context?.allowMultipleSubmissions&&sharedLink&&<button className="button" onClick={()=>{setDetails({...emptyDetails});setAnswers({});removePhoto();draft.current=new PassengerDraft();submissionId.current=draft.current.id;setQuestionIndex(0);setFeedbackStarted(false);setFieldErrors({});setError(null);void loadContext();}}>Give feedback as another traveller</button>}{!sharedLink&&<><div className="handback">Please return this device to your driver</div><button className="button button-secondary" onClick={()=>router.replace("/driver")}>Driver unlock</button></>}</section></div></main>;
+  if(stage==="complete")return <main className="passenger-page"><div className="passenger-shell" ref={screenRef}><header className="passenger-head"><FeedbackBrandingHeader branding={branding}/></header><section className="completion">
+      {savedOnDevice ? <>
+        <h1>Feedback saved on this device.</h1>
+        <p>Your feedback is waiting to be sent. It will retry when the driver is online.</p>
+        {savedOnDevice==="without-photo"&&<p role="alert">Your photo was left out of the saved feedback because the submission could not be confirmed.</p>}
+      </> : <><div className="completion-mark" data-confirmed aria-hidden="true">✓</div><h1>Thank you for sharing your journey.</h1><p>Your feedback helps improve future journeys.</p></>}
+      {context?.allowMultipleSubmissions&&sharedLink&&<button className="button" onClick={()=>{setDetails({...emptyDetails});setAnswers({});removePhoto();draft.current=new PassengerDraft();submissionId.current=draft.current.id;setQuestionIndex(0);setFeedbackStarted(false);setFieldErrors({});setError(null);void loadContext();}}>Give feedback as another traveller</button>}{!sharedLink&&<><div className="handback">Please return this device to your driver</div><button className="button button-secondary" onClick={()=>router.replace("/driver")}>Driver unlock</button></>}</section></div></main>;
   if(stage==="problem")return <main className="passenger-page"><div className="passenger-shell" ref={screenRef}><header className="passenger-head"><FeedbackBrandingHeader branding={branding}/></header><section className="completion"><div className="completion-mark" aria-hidden="true">!</div><h1>{problemKind==="expired"?"This feedback link has expired.":problemKind==="unavailable"?"This journey is unavailable.":"This feedback link is not available."}</h1>{error&&<div data-feedback-error tabIndex={-1}><ErrorAlert message={error.message} requestId={error.requestId}/></div>}<div className="passenger-problem-actions">{problemKind!=="missing"&&<button className="button" onClick={()=>void loadContext()}>Try again</button>}<button className="button button-secondary" onClick={()=>router.replace("/")}>Close feedback</button></div></section></div></main>;
-  const progressLabel=stage==="details"?"Your details":stage==="questions"?"Journey questions":stage==="review"?"Review":"Photo";
+  const progressLabel=stage==="details"?"Your details":stage==="questions"?`Question ${questionIndex+1} of ${questions.length}`:"Review";
   return <main className="passenger-page"><div className="passenger-shell" ref={screenRef}><header className="passenger-head"><FeedbackBrandingHeader branding={branding}/><span className="secure-note">Private passenger feedback</span></header><div className="progress-wrap" aria-label={`Step ${currentStep} of ${totalSteps}`}><div className="progress-label"><span>Step {currentStep} of {totalSteps}</span><span>{progressLabel}</span></div><div className="progress" role="progressbar" aria-valuemin={0} aria-valuemax={totalSteps} aria-valuenow={currentStep} aria-label={progressLabel}><span style={{width:`${progress}%`}}/></div></div>{backendSummary.length>0&&<FormErrorSummary errors={backendSummary} id="passenger-error-summary"/>}
-    {stage==="details"&&context&&<><p className="eyebrow">Your travel experience</p><h1 className="passenger-title">Your journey matters to us.</h1><p className="passenger-copy">Check your journey details, then tell us a little about yourself.</p>{context.allowMultipleSubmissions&&<p className="passenger-copy">Each traveller can give feedback once for this part of the journey using their own phone number. Check the country code shown below. People sharing a phone number count as one respondent.</p>}{error&&<div data-feedback-error tabIndex={-1}><ErrorAlert message={error.message} requestId={error.requestId}/></div>}<details className="card trip-summary passenger-journey-details"><summary>Journey details · {context.engagement.bookingReference}</summary><div className="trip-summary-grid"><span><small>Booking</small>{context.engagement.bookingReference}</span><span><small>Driver</small>{context.engagement.driver.displayName}</span><span><small>Journey group</small>#{context.engagement.sequenceNumber}</span><span><small>Trips</small>{context.engagement.trips.length}</span></div><ol className="history-list">{[...context.engagement.trips].sort((a,b)=>a.scheduledAt.localeCompare(b.scheduledAt)).map(trip=><li key={trip.id}><strong>{trip.pickupLocation} → {trip.destination}</strong><small>{formatTripRange(trip.scheduledAt,trip.scheduledEndAt,context.completion.timezone)} · {trip.vehicle.displayName} · {trip.vehicle.registrationNumber}</small></li>)}</ol></details><section className="card passenger-card"><h2 className="section-title">Your details</h2><PhoneInput name="respondentPhone" label="Mobile number" value={details.phone} error={fieldErrors.phone} onValueChange={phone=>setDetails({...details,phone})}/>
-      {([['name','Name','text'],['email','Email address','email']] as const).map(([key,label,type])=><div className="field" key={key}><label htmlFor={key}>{label}</label><input className="input" id={key} type={type} maxLength={key==="name"?200:320} autoComplete={key} value={String(details[key])} onChange={e=>setDetails({...details,[key]:e.target.value})} aria-invalid={!!fieldErrors[key]} aria-describedby={fieldErrors[key]?`${key}-error`:undefined}/>{fieldErrors[key]&&<small id={`${key}-error`} style={{color:"var(--danger)"}}>{fieldErrors[key]}</small>}</div>)}
-      <h2 className="section-title">Privacy and consent</h2><p className="passenger-consent-help">Please read and accept the privacy notice to continue.</p><div className="consent-box">{context.consent.content}</div><label className="check-row"><input id="consent" type="checkbox" required aria-invalid={!!fieldErrors.consent} aria-describedby={fieldErrors.consent?"consent-error":undefined} checked={details.consent} onChange={e=>setDetails({...details,consent:e.target.checked})}/><span>I have read the notice and consent to the collection and use of my feedback information.</span></label>{fieldErrors.consent&&<div className="alert" id="consent-error" role="alert">{fieldErrors.consent}</div>}</section><div className="passenger-actions"><span/><button className="button" disabled={startingQuestions} onClick={()=>void nextFromDetails()}>{startingQuestions?"Opening questions…":"Continue to questions →"}</button></div></>}
-    {stage==="questions"&&questions[questionIndex]&&<><p className="eyebrow">{questions[questionIndex].sectionTitle}</p><section className="card passenger-card"><QuestionControl question={questions[questionIndex]} value={answers[questions[questionIndex].id]} onChange={value=>setAnswers({...answers,[questions[questionIndex].id]:value})} error={fieldErrors[questions[questionIndex].id]}/></section><div className="passenger-actions"><button className="button button-secondary" onClick={previousQuestion}>← Previous</button><button className="button" onClick={nextQuestion}>{questionIndex===questions.length-1?"Review feedback →":"Next question →"}</button></div></>}
-    {stage==="review"&&context&&<><p className="eyebrow">Almost there</p><h1 className="passenger-title">Review your feedback.</h1><p className="passenger-copy">Submitted feedback cannot be edited. You can go back now if anything needs changing.</p>{error&&<div data-feedback-error tabIndex={-1}><ErrorAlert message={error.message} requestId={error.requestId}/></div>}<div className="review-sections">{context.questionnaire.sections.map((section)=><section className="card passenger-card" key={section.purpose}><h2 className="section-title">{section.title}</h2><div className="review-list">{section.questions.map(q=><div className="review-row" key={q.id}><small>{q.prompt}</small><strong>{answerLabel(q,answers[q.id])}</strong></div>)}</div></section>)}</div><div className="passenger-actions"><button className="button button-secondary" disabled={retryLocked} onClick={()=>{setQuestionIndex(Math.max(0,questions.length-1));setStage("questions")}}>← Edit answers</button>{retryLocked?<button className="button" disabled={error?.code==="CLIENT_SUBMISSION_ID_CONFLICT"} onClick={()=>void submit()}>Retry this response</button>:<button className="button" onClick={()=>setStage("photo")}>Continue to photo →</button>}</div></>}
-    {stage==="photo"&&<><h1 className="passenger-title">Add a photo with your driver.</h1><p className="passenger-copy">Your photo will be stored securely and visible only to authorised administrators.</p><section className="card passenger-card photo-card">
+    {stage==="details"&&context&&<><h1 className="passenger-title">How was your journey?</h1>
+    {context.allowMultipleSubmissions&&<p className="passenger-copy">Each traveller can respond once for this part of the journey. Use a different mobile number for each person.</p>}{error&&<div data-feedback-error tabIndex={-1}><ErrorAlert message={error.message} requestId={error.requestId}/></div>}<details className="card trip-summary passenger-journey-details"><summary>Journey details · {context.engagement.bookingReference}</summary><div className="trip-summary-grid"><span><small>Booking</small>{context.engagement.bookingReference}</span><span><small>Driver</small>{context.engagement.driver.displayName}</span><span><small>Journey group</small>#{context.engagement.sequenceNumber}</span><span><small>Trips</small>{context.engagement.trips.length}</span></div><ol className="history-list">{[...context.engagement.trips].sort((a,b)=>a.scheduledAt.localeCompare(b.scheduledAt)).map(trip=><li key={trip.id}><strong>{trip.pickupLocation} → {trip.destination}</strong><small>{formatTripRange(trip.scheduledAt,trip.scheduledEndAt,context.completion.timezone)} · {trip.vehicle.displayName} · {trip.vehicle.registrationNumber}</small></li>)}</ol></details><section className="card passenger-card"><PhoneInput name="respondentPhone" label="Mobile number" value={details.phone} error={fieldErrors.phone} onValueChange={phone=>setDetails({...details,phone})}/>
+      {([['name','Name','text'],['email','Email address','email']] as const).map(([key,label,type])=><div className="field" key={key}><label htmlFor={key}>{label} (optional)</label><input className="input" id={key} type={type} maxLength={key==="name"?200:320} autoComplete={key} value={String(details[key])} onChange={e=>setDetails({...details,[key]:e.target.value})} aria-invalid={!!fieldErrors[key]} aria-describedby={fieldErrors[key]?`${key}-error`:undefined}/>{fieldErrors[key]&&<small id={`${key}-error`} style={{color:"var(--danger)"}}>{fieldErrors[key]}</small>}</div>)}
+      <h2 className="section-title">Privacy and consent</h2><div className="consent-box" tabIndex={0} role="region" aria-label="Privacy notice">{context.consent.content}</div><label className="check-row"><input id="consent" type="checkbox" required aria-invalid={!!fieldErrors.consent} aria-describedby={fieldErrors.consent?"consent-error":undefined} checked={details.consent} onChange={e=>setDetails({...details,consent:e.target.checked})}/><span>I have read the notice and consent to the collection and use of my feedback information.</span></label>{fieldErrors.consent&&<div className="alert" id="consent-error" role="alert">{fieldErrors.consent}</div>}</section><div className="passenger-actions"><span/><button className="button" disabled={startingQuestions} onClick={()=>void nextFromDetails()}>{startingQuestions?"Opening questions…":"Continue to questions →"}</button></div></>}
+    {stage==="questions"&&questions[questionIndex]&&<>
+      <p className="eyebrow">{questions[questionIndex].sectionTitle}</p>
+      <section className="card passenger-card">
+        <QuestionControl question={questions[questionIndex]} value={answers[questions[questionIndex].id]}
+          onChange={value=>setAnswers({...answers,[questions[questionIndex].id]:value})} error={fieldErrors[questions[questionIndex].id]}/>
+        {!questions[questionIndex].isRequired && <p className="passenger-copy">Optional</p>}
+      </section>
+      <div className="passenger-actions">
+        <button className="button button-secondary" onClick={editing ? ()=>{setFieldErrors({});finishEdit(true)} : previousQuestion}>
+          {editing ? "Cancel" : "← Previous"}
+        </button>
+        <button className="button" onClick={nextQuestion}>
+          {editing ? "Save answer" : questionIndex===questions.length-1?"Review feedback →":"Next question →"}
+        </button>
+      </div>
+    </>}
+    {stage==="review"&&context&&<>
+      <h1 className="passenger-title">Review your feedback.</h1>
+      {!retryLocked && <p className="passenger-copy">You can edit your answers until you submit.</p>}
+      {error&&<div data-feedback-error tabIndex={-1}><ErrorAlert message={error.message} requestId={error.requestId}/></div>}
+      <div className="review-sections">
+        {context.questionnaire.sections.map(section=><section className="card passenger-card" key={section.purpose}>
+          <h2 className="section-title">{section.title}</h2>
+          <div className="review-list">
+            {section.questions.map(q=><div className="review-row" key={q.id}>
+              <small>{q.prompt}</small>
+              <strong>{answerLabel(q,answers[q.id])}</strong>
+              {!retryLocked&&<button className="button button-plain" aria-label={`Edit ${q.prompt}`}
+                ref={questions[questionIndex]?.id===q.id ? editButton : undefined}
+                onClick={()=>editAnswer(questions.findIndex(question=>question.id===q.id))}>Edit</button>}
+            </div>)}
+          </div>
+        </section>)}
+      </div>
+      {!retryLocked&&<details className="card passenger-card review-photo" open>
+        <summary>{photo.kind==="ready"?"Photo ready to attach":"Add a photo (optional)"}</summary>
+        <div className="photo-card">
+          <p className="passenger-copy">Add a photo with your driver. Only authorised administrators can see it.</p>
       <div className="photo-input-actions"><label className="button" htmlFor="camera-photo">Take photo<input className="sr-only" id="camera-photo" type="file" accept={PHOTO_ACCEPT} capture="environment" onChange={choosePhoto}/></label><label className="button button-secondary" htmlFor="library-photo">Choose from library<input ref={libraryInput} className="sr-only" id="library-photo" type="file" accept={PHOTO_ACCEPT} onChange={choosePhoto}/></label></div>
       {previewUrl&&<figure className="photo-preview"><img src={previewUrl} alt="Preview of the selected trip photo"/><figcaption>{"file" in photo&&photo.file?<><strong>{photo.file.name||"Selected photo"}</strong><span>{formatPhotoSize(photo.file.size)}</span></>:<span>Selected photo</span>}</figcaption></figure>}
       {photo.kind==="empty"&&<p className="photo-help">JPEG, PNG, or WebP only. Maximum preliminary size: 10 MB.</p>}
@@ -146,8 +304,23 @@ export function PassengerFlow(){
       {photo.kind==="processing"&&<div className="photo-status" role="status" aria-live="polite"><strong>Processing your photo…</strong><span>We’re checking the image and removing location and camera metadata. This may take a few seconds.</span></div>}
       {photo.kind==="ready"&&<div className="photo-status photo-ready" role="status">✓ Photo is ready to attach.</div>}
       {photo.kind==="error"&&<div className="alert photo-error" role="alert" tabIndex={-1}><strong>Photo not added</strong><div>{photo.message}</div></div>}
-      <div className="photo-controls">{photo.kind!=="empty"&&<><button type="button" className="button button-secondary" disabled={["creating-intent","uploading","processing"].includes(photo.kind)} onClick={()=>libraryInput.current?.click()}>Replace</button><button type="button" className="button button-secondary" onClick={removePhoto}>Remove</button></>}{photo.kind==="selected"&&<button type="button" className="button" onClick={()=>void uploadPhoto()}>Upload photo</button>}{photo.kind==="ready"&&<button type="button" className="button" onClick={()=>void submit(photo.photoId)}>Submit feedback with photo</button>}{photo.kind==="error"&&<button type="button" className="button" onClick={retryPhoto}>Try again</button>}</div>
-    </section><div className="passenger-actions"><button className="button button-secondary" onClick={()=>setStage("review")}>← Back to review</button><button className="button button-plain" onClick={skipPhoto}>Submit feedback without photo</button></div></>}
-    {stage==="submitting"&&<section className="completion"><div className="completion-mark" aria-hidden="true">↗</div><h1>Saving your feedback…</h1><p>Please keep this screen open for a moment.</p></section>}
+      <div className="photo-controls">{photo.kind!=="empty"&&<><button type="button" className="button button-secondary" disabled={["creating-intent","uploading","processing"].includes(photo.kind)} onClick={()=>libraryInput.current?.click()}>Replace</button><button type="button" className="button button-secondary" onClick={removePhoto}>Remove</button></>}{photo.kind==="selected"&&<button type="button" className="button" onClick={()=>void uploadPhoto()}>Upload photo</button>}{photo.kind==="error"&&<button type="button" className="button" onClick={retryPhoto}>Try again</button>}</div>
+        </div>
+      </details>}
+      <div className="passenger-actions review-actions">
+        {!retryLocked && <button className="button button-plain" onClick={()=>{
+          setFieldErrors({});
+          setBackendSummary([]);
+          setError(null);
+          setStage("details");
+        }}>Edit your details</button>}
+        {!retryLocked && photo.kind==="ready" && <button className="button button-plain" onClick={skipPhoto}>Submit feedback without photo</button>}
+        {retryLocked ? <button className="button" disabled={error?.code==="CLIENT_SUBMISSION_ID_CONFLICT"} onClick={()=>void submit()}>Retry this response</button>
+          : photo.kind==="ready" ? <button className="button" onClick={()=>void submit(photo.photoId)}>Submit feedback with photo</button>
+          : photo.kind==="empty" ? <button className="button" onClick={()=>void submit()}>Submit feedback</button>
+          : <button className="button button-secondary" onClick={skipPhoto}>Submit feedback without photo</button>}
+      </div>
+    </>}
+    {stage==="submitting"&&<section className="completion" role="status"><div className="completion-mark" aria-hidden="true">↗</div><h1>Saving your feedback…</h1><p>Please keep this screen open for a moment.</p></section>}
   </div></main>;
 }

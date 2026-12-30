@@ -11,4 +11,4 @@ export function ErrorAlert({message,code,developerMessage,requestId,kind}:ErrorA
 }
 export function FormErrorSummary({errors,id="form-error-summary"}:{errors:NormalizedFieldError[];id?:string}){if(!errors.length)return null;return <div className="alert" id={id} role="alert" aria-labelledby={`${id}-title`} tabIndex={-1}><strong id={`${id}-title`}>Check the highlighted fields</strong><ul>{errors.map((error,index)=><li key={`${error.sourceField}-${error.rule}-${index}`}>{error.message}</li>)}</ul></div>}
 export function Unavailable({ title, children }: { title: string; children: ReactNode }) { return <section className="unavailable"><span className="status status-warning">API required</span><h2>{title}</h2><p>{children}</p></section>; }
-export function LoadingCards() { return <div className="stack" aria-label="Loading"><div className="skeleton" /><div className="skeleton" /></div>; }
+export function LoadingCards() { return <div className="stack" role="status"><span className="sr-only">Loading…</span><div className="skeleton" aria-hidden="true" /><div className="skeleton" aria-hidden="true" /></div>; }

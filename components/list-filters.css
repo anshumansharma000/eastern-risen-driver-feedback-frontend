@@ -1,0 +1,45 @@
+.list-filter-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .65rem;
+  margin-bottom: 1rem;
+  grid-column: 1 / -1;
+}
+
+.list-filter-summary:empty {
+  display: none;
+}
+
+.list-filter-summary span {
+  color: var(--muted-foreground);
+  font-size: .9rem;
+  font-weight: 700;
+}
+
+.list-filter-summary .button {
+  min-height: 44px;
+  font-size: .9rem;
+  padding: .55rem .9rem;
+}
+
+.feedback-filters .list-filter-summary,
+.analytics-filters .list-filter-summary {
+  margin-bottom: 0;
+}
+
+.admin-shell .toolbar .filters,
+.admin-shell .toolbar .filters .select,
+.admin-shell .toolbar .filters .field {
+  max-width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 600px) {
+  .admin-shell .toolbar .filters,
+  .admin-shell .toolbar .filters .select,
+  .admin-shell .toolbar .filters .field {
+    width: 100%;
+  }
+}

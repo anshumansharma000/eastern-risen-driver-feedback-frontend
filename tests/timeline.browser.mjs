@@ -75,6 +75,8 @@ try{
  await page.getByText('Booking details & options',{exact:true}).click();
  await page.getByRole('button',{name:'Reload booking',exact:true}).click();
  await page.getByRole('heading',{name:'TEST-BOOKING',exact:true}).waitFor();
+ const collapsedUpdates=page.locator('.driver-pending details:not([open]) > summary').first();
+ if(await collapsedUpdates.isVisible())await collapsedUpdates.click();
  await page.getByRole('button',{name:'Retry this update',exact:true}).click();
  await page.getByRole('region',{name:'Saved updates',exact:true}).waitFor({state:'detached'});
  assert.equal(events.find(e=>e.note==='Offline device entry').submissionMode,'OFFLINE_SYNC');
@@ -144,6 +146,7 @@ try{
   const data=value=>route.fulfill({contentType:'application/json',body:JSON.stringify({data:value})});
   if(path==='/api/v1/auth/me')return data({user:{role:'ADMIN',accountId:'admin',displayName:'Admin',driverId:null}});
   if(path==='/api/v1/admin/messaging/settings')return data(messaging);
+  if(path.endsWith('/driver-whatsapp-status'))return data(sends.length?[{driverId:driver.id,suffix:'0199',status:'delivered',createdAt:current()}]:[]);
   if(path==='/api/v1/admin/drivers/linked-driver')return data({...driver,phone:driverPhone});
   if(path==='/api/v1/admin/timeline/bookings/booking/drivers/linked-driver/send-whatsapp'){
    assert.equal(r.method(),'POST');
@@ -154,6 +157,7 @@ try{
   if(path.endsWith('/feedback-link'))return data({engagementId:'engagement',feedbackLink:base+'/feedback?token=fixture-feedback',feedbackAccessTokenExpiresAt:'2099-01-01',allowMultipleSubmissions:false,recipient:{name:'Fixture Passenger',phone:'+919876543210'}});
   if(path==='/api/v1/admin/timeline/trips'){
    const query=new URL(r.url()).searchParams,page=Number(query.get('page')),pageSize=Number(query.get('pageSize'));
+   if(!query.has('bookingId'))assert.equal(query.get('priority'),'operational');
    const all=query.has('bookingId')?[overview]:Array.from({length:6},(_,i)=>({...overview,tripId:`trip-${i}`,bookingReference:`TEST-${i+1}`}));
    return route.fulfill({contentType:'application/json',body:JSON.stringify({data:all.slice((page-1)*pageSize,page*pageSize),pagination:{page,pageSize,total:all.length}})});
   }
@@ -220,7 +224,7 @@ try{
  await adminPage.getByText(/WhatsApp opened/).waitFor();
  const destination=new URL(await adminPage.evaluate(()=>window.__driverUrl));
  assert.equal(destination.origin+destination.pathname,'https://wa.me/12025550199');
- assert.equal(destination.searchParams.get('text'),`Hi Linked Driver, your trip with Fixture Passenger has started. Open this link to update your trip status ${base}/driver-booking/#token=fixture-admin-link. Use this link for further updates in this trip. Don't share the link with others.`);
+ assert.equal(destination.searchParams.get('text'),`Hi Linked Driver, Use this private link to view and update your assigned trips with Fixture Passenger. Please keep it confidential. ${base}/driver-booking/#token=fixture-admin-link`);
  assert.equal(sends.length,0);
  messaging.mode='direct';
  messaging.driverConfigured=false;
@@ -245,7 +249,9 @@ try{
  assert.equal(sends.length,0);
  await confirmation.getByRole('checkbox').check();
  await send.click();
- await adminPage.getByText('WhatsApp request · queued').waitFor();
+ await adminPage.getByText('Initial WhatsApp status · Queued by Twilio').waitFor();
+ await adminPage.getByText(/Last WhatsApp request · •••• 0199 .*Delivered/).waitFor();
+ assert.equal(await adminPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  assert.equal(sends.length,1);
  assert.deepEqual(sends[0],{requestId:sends[0].requestId,phone:driverPhone,consent:true});
  assert.match(sends[0].requestId,/^[a-f0-9-]{36}$/);

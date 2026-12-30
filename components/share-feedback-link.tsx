@@ -3,10 +3,11 @@
 import { useBookingDelivery, DeliveryDialog, FeedbackGroup } from "./whatsapp-messaging";
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import type { EngagementStatus, FeedbackLink } from "@/lib/contracts";
+import type { DriverEngagement, EngagementStatus, FeedbackLink } from "@/lib/contracts";
 import { ApiError, apiRequest, errorMessage, errorPresentation, type ApiErrorPresentation } from "@/lib/api";
 import { copyFeedbackLink, feedbackLinkPath, formatFeedbackLinkExpiry, isFeedbackLinkExpired, shareFeedbackLink, type FeedbackLinkAudience } from "@/lib/feedback-link";
 import { MISSING_PASSENGER_PHONE_MESSAGE, openFeedbackOnWhatsApp } from "@/lib/whatsapp-feedback";
+import { recordUxEvent } from "@/lib/ux-metrics";
 import { Modal } from "./modal";
 import { ErrorAlert } from "./ui";
 import { DATA_INVALIDATED_EVENT, invalidateEngagementFeedbackData } from "@/lib/data-invalidation";
@@ -25,20 +26,29 @@ function notice(cause: unknown, audience: FeedbackLinkAudience): Notice {
 }
 
 /** One collection mode governs every sharing method for this engagement. */
-export function FeedbackCollectionControls({ engagementId, audience, status, children }: {
+export function FeedbackCollectionControls({ engagementId, audience, status, feedbackMode, children }: {
   engagementId: string;
   audience: FeedbackLinkAudience;
   status: EngagementStatus;
+  feedbackMode?: DriverEngagement["feedbackMode"];
   children: ReactNode;
 }) {
-  const [details, setDetails] = useState<FeedbackLink | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [localMode, setDetails] = useState<Pick<FeedbackLink, "allowMultipleSubmissions"> | null>(null);
+  const [lastMode, setLastMode] = useState(feedbackMode);
+  if (lastMode !== feedbackMode) {
+    setLastMode(feedbackMode);
+    setDetails(null);
+  }
+  const details = localMode ?? feedbackMode;
+  const [loading, setLoading] = useState(!feedbackMode);
   const [error, setError] = useState<Notice>(null);
-  const [modeLocked, setModeLocked] = useState(false);
+  const [locked, setModeLocked] = useState(false);
+  const modeLocked = locked || feedbackMode?.locked;
   const [loadVersion, setLoadVersion] = useState(0);
   const mutationInFlight = useRef(false);
 
   useEffect(() => {
+    if (feedbackMode) return;
     const controller = new AbortController();
     async function readMode() {
       setLoading(true);
@@ -52,12 +62,15 @@ export function FeedbackCollectionControls({ engagementId, audience, status, chi
     void readMode();
     window.addEventListener(DATA_INVALIDATED_EVENT, readMode);
     return () => { controller.abort(); window.removeEventListener(DATA_INVALIDATED_EVENT, readMode); };
-  }, [audience, engagementId, loadVersion]);
+  }, [audience, engagementId, loadVersion, feedbackMode]);
 
   async function changeMode(mode: boolean) {
     if (mutationInFlight.current) return;
     mutationInFlight.current = true; setLoading(true); setError(null);
-    try { setDetails(await generateFeedbackLink(audience, engagementId, mode)); }
+    try {
+      setDetails(await generateFeedbackLink(audience, engagementId, mode));
+      if (feedbackMode) invalidateEngagementFeedbackData();
+    }
     catch (cause) {
       setError(notice(cause, audience));
       if (cause instanceof ApiError && cause.code === "FEEDBACK_LINK_MODE_LOCKED") {
@@ -70,14 +83,32 @@ export function FeedbackCollectionControls({ engagementId, audience, status, chi
     } finally { mutationInFlight.current = false; setLoading(false); }
   }
 
+  const fixedMode = status !== "READY" || modeLocked;
+  const actions = <fieldset className="feedback-sharing-actions" disabled={loading || !details} aria-label="Share passenger feedback">
+    <FeedbackGroup.Provider value={details?.allowMultipleSubmissions ?? false}>{children}</FeedbackGroup.Provider>
+  </fieldset>;
+  const modeHelp = audience === "driver"
+    ? "Applies to all sharing methods. Saves automatically."
+    : "Applies to both WhatsApp and feedback link sharing. Changes save automatically.";
   return <div className="feedback-collection-controls">
+    {audience === "driver" && actions}
     <div className="feedback-collection-mode" aria-busy={loading}>
-      {details && (status !== "READY" || modeLocked) ? <p className="feedback-mode-status"><strong>{details.allowMultipleSubmissions ? "Group feedback" : "Single traveller feedback"}</strong><span>Collection mode is fixed because feedback has started.</span></p> : <label className="check-row"><input type="checkbox" checked={details?.allowMultipleSubmissions ?? false} disabled={loading || !details} onChange={event => void changeMode(event.target.checked)} /><span>Allow feedback from multiple travellers</span></label>}
-      {!(details && (status !== "READY" || modeLocked)) && <p className="field-help">{loading ? "Loading collection mode…" : status !== "READY" || modeLocked ? "The collection mode is fixed after passenger feedback starts." : "Applies to both WhatsApp and feedback link sharing. Changes save automatically."}</p>}
+      {details && fixedMode ? <p className="feedback-mode-status">
+        <strong>{details.allowMultipleSubmissions ? "Group feedback" : "Single traveller feedback"}</strong>
+        <span>Collection mode is fixed because feedback has started.</span>
+      </p> : <>
+        <label className="check-row">
+          <input type="checkbox" aria-label="Allow feedback from multiple travellers"
+            checked={details?.allowMultipleSubmissions ?? false} disabled={loading || !details}
+            onChange={event => void changeMode(event.target.checked)} />
+          <span>{audience === "driver" ? "Multiple travellers" : "Allow feedback from multiple travellers"}</span>
+        </label>
+        <p className="field-help">{loading ? "Loading collection mode…" : fixedMode ? "The collection mode is fixed after passenger feedback starts." : modeHelp}</p>
+      </>}
       {error && <ErrorAlert {...error} />}
       {!loading && !details && <button className="button button-secondary" onClick={() => setLoadVersion(value => value + 1)}>Retry collection mode</button>}
     </div>
-    <fieldset className="feedback-sharing-actions" disabled={loading || !details} aria-label="Share passenger feedback"><FeedbackGroup.Provider value={details?.allowMultipleSubmissions ?? false}>{children}</FeedbackGroup.Provider></fieldset>
+    {audience === "admin" && actions}
   </div>;
 }
 
@@ -146,11 +177,13 @@ export function ShareFeedbackOnWhatsAppAction({ engagementId, audience = "admin"
     requestInFlight.current = true;
     setLoading(true); setError(null); setOpened(false);
     try {
+      const started = performance.now();
       const result = await openFeedbackOnWhatsApp(engagementId, audience, recipientName);
       if (result === "missing-phone") {
         setError({ message: MISSING_PASSENGER_PHONE_MESSAGE });
         return;
       }
+      recordUxEvent("share_opened", performance.now() - started);
       setOpened(true);
     } catch (cause) {
       setError(notice(cause, audience));
@@ -162,7 +195,7 @@ export function ShareFeedbackOnWhatsAppAction({ engagementId, audience = "admin"
 
   return <div className="whatsapp-share">
     <button
-      className="button button-secondary whatsapp-button"
+      className={audience === "driver" ? "button whatsapp-button" : "button button-secondary whatsapp-button"}
       type="button"
       disabled={missing || loading || delivery.loading}
       aria-describedby={missing ? helpId : undefined}
@@ -203,7 +236,9 @@ export function FeedbackLinkDialog({ details, loading = false, error = null, onR
     if (!details) return;
     setCopyState("idle");
     try {
+      const started = performance.now();
       await copyFeedbackLink(details.feedbackLink, navigator.clipboard);
+      recordUxEvent("link_copied", performance.now() - started);
       setCopyState("copied");
     } catch { setCopyState("failed"); }
   }
@@ -214,6 +249,7 @@ export function FeedbackLinkDialog({ details, loading = false, error = null, onR
     try {
       const result = await shareFeedbackLink(details.feedbackLink, navigator.share.bind(navigator), details.allowMultipleSubmissions);
       if (result === "cancelled") setShareState("cancelled");
+      else recordUxEvent("share_opened");
     } catch {
       setShareState("failed");
     }

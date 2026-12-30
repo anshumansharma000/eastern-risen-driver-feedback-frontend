@@ -55,10 +55,24 @@ async function persist(item: TimelineQueueItem): Promise<void> {
         };
     });
 }
+export const timelineQueueChanged = "timeline-queue-changed";
+
+export async function pendingTripUpdates(driverId: string) {
+    const entries = await timelineStore.list();
+    return entries.filter(item => item.state !== "Sent" &&
+        item.scope === accessScope("LOGIN", driverId, item.bookingId)).length;
+}
+
 export const timelineStore: TimelineStore = {
     list: () => operation('readonly', s => s.getAll()),
-    put: persist,
-    remove: async (id) => { await operation('readwrite', s => s.delete(id)); }
+    put: async item => {
+        await persist(item);
+        window.dispatchEvent(new Event(timelineQueueChanged));
+    },
+    remove: async id => {
+        await operation('readwrite', s => s.delete(id));
+        window.dispatchEvent(new Event(timelineQueueChanged));
+    }
 };
 // IndexedDB transactional lease backs up Web Locks on browsers without that API.
 async function lease(owner: string, release = false): Promise<boolean> { const db = await openDb(); return new Promise((resolve, reject) => { const tx = db.transaction('locks', 'readwrite'); const store = tx.objectStore('locks'); const r = store.get('worker'); let acquired = false; r.onsuccess = () => { const current = r.result as {

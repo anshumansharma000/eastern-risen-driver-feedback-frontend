@@ -8,7 +8,7 @@ import { lifecycleStatus } from "@/lib/status";
 import { createVehiclePayload, updateVehiclePayload, validateVehicleForm, vehicleFields, type VehicleField, type VehicleFieldErrors } from "@/lib/vehicles";
 import { EmptyState, ErrorAlert, FormErrorSummary, LoadingCards, StatusBadge } from "./ui";
 import { Modal } from "./modal";
-import { PaginationControl, useListSearchParams, usePaginatedList } from "./pagination";
+import { FilterSummary, PaginationControl, useListSearchParams, usePaginatedList } from "./pagination";
 
 const lifecycleValues: LifecycleStatus[] = ["ACTIVE", "DEACTIVATED", "ARCHIVED"];
 type VehicleDialog = { mode: "create" } | { mode: "edit"; vehicle: Vehicle };
@@ -100,6 +100,7 @@ export function AdminVehicles() {
   return <>
     <div className="page-header"><div><p className="eyebrow">Fleet management</p><h1>Vehicles</h1><p>Maintain vehicle, owner, and payment details for the fleet used on trips.</p></div><button className="button" onClick={() => open({ mode: "create" })}>Add vehicle</button></div>
     <div className="toolbar"><div className="filters"><label className="field" style={{ margin: 0 }}><span className="sr-only">Filter by lifecycle</span><select className="select" value={status} onChange={(event) => search.update({ status: event.target.value }, true)}><option value="ACTIVE">Active</option><option value="DEACTIVATED">Deactivated</option><option value="ARCHIVED">Archived</option></select></label></div><button className="button button-secondary" disabled={list.loading} onClick={() => void list.refetch()}>Refresh</button></div>
+    <FilterSummary count={status === "ACTIVE" ? 0 : 1} onClear={() => search.update({status:null},true)} />
     {error && <ErrorAlert {...error} />}
     {list.items === null && !list.error && <LoadingCards />}
     {list.items?.length === 0 && !error && <EmptyState title={`No ${status.toLowerCase()} vehicles`}>Create the first vehicle or choose another lifecycle filter.</EmptyState>}

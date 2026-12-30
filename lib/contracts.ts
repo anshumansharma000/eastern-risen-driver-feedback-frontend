@@ -107,6 +107,7 @@ export interface Trip {
   startedFeedbackAt: string | null; createdAt: string; updatedAt: string; archivedAt: string | null;
 }
 export interface DriverEngagement {
+  feedbackMode?: { allowMultipleSubmissions: boolean; locked: boolean };
   id:string; booking:{id:string;bookingReference:string;passengerName:string}; sequenceNumber:number; driver:DriverSummary;
   feedbackPurposes:QuestionnairePurpose[]; status:EngagementStatus; startedFeedbackAt:string|null; trips:Trip[];
   createdAt:string; updatedAt:string; archivedAt:string|null;

@@ -284,6 +284,34 @@ a { color: inherit; text-decoration: none; }
 .timeline-driver { max-width: 960px; }
 @media (max-width: 600px) { .timeline-actions .button { flex: 1 1 45%; } .timeline-section .section-heading { flex-wrap: wrap; gap: 1rem; } }
 
+/* Keep booking actions close to the heading and allow long references to wrap. */
+@media screen {
+  .admin-shell .page { padding-block-start:clamp(1.5rem,4vw,3.5rem); }
+  .admin-shell .page-header { margin-bottom:1.75rem; gap:1.2rem; }
+  .admin-shell .page-header h1 { overflow-wrap:anywhere; }
+  .admin-shell .page-header > div { min-width:0; max-width:100%; }
+  .admin-shell .detail-actions { gap:.8rem; margin-block:1rem; }
+  .admin-shell .booking-trips { margin-top:1.5rem; }
+  .admin-shell .booking-trips .section-heading p { margin:.5rem 0 .8rem; }
+}
+@media screen and (max-width:600px) {
+  .admin-shell .page-header { gap:.8rem; margin-bottom:1.25rem; }
+  .admin-shell .page-header h1 { font-size:clamp(2rem,10vw,2.5rem); }
+  .admin-shell .page-header p { margin-top:.4rem; }
+  .admin-shell .booking-tabs {
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:0;
+    margin:1rem 0;
+  }
+  .admin-shell .booking-tabs button {
+    padding:.5rem .2rem;
+    line-height:1.25;
+    overflow-wrap:anywhere;
+  }
+  .admin-shell .booking-engagement-header { grid-template-columns:minmax(0,1fr); gap:.6rem; }
+  .admin-shell .booking-engagement-header .status { justify-self:start; max-width:100%; }
+}
 /* Booking navigation and operational summaries use the existing warm surfaces. */
 .booking-tabs { display:flex; gap:.25rem; overflow-x:auto; border-bottom:1px solid var(--border); margin:1.5rem 0; }
 .booking-tabs button { flex:0 0 auto; min-height:48px; padding:.8rem 1rem; border:0; border-bottom:3px solid transparent; background:transparent; color:var(--muted-foreground); font:inherit; font-weight:750; cursor:pointer; }
@@ -422,3 +450,47 @@ a { color: inherit; text-decoration: none; }
 .wa-dialog textarea, .wa-settings select { display: block; width: 100%; padding: .65rem; margin-top: .4rem; border: 1px solid var(--border); border-radius: .5rem; font: inherit; }
 .wa-history { font-size: .875rem; max-height: 10rem; overflow: auto; }
 .wa-history p { padding-block: .4rem; }
+
+/* Keep the admin navigation flat and its section headings visible on small screens. */
+.admin-shell .side-nav {
+  margin-top: 1.35rem;
+  gap: .12rem;
+  padding: .25rem;
+}
+.admin-shell .side-nav a {
+  min-height: 44px;
+  padding-block: .5rem;
+}
+.nav-group-title {
+  margin: .8rem .85rem .2rem;
+  color: var(--muted-foreground);
+  font-size: .72rem;
+  font-weight: 800;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.admin-shell .side-nav a:focus-visible {
+  outline-offset: -3px;
+}
+.admin-shell .mobile-nav-panel {
+  max-height: calc(100dvh - 70px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.admin-shell .mobile-nav-panel .side-nav { margin-top: 0; }
+.profile-menu-button:focus-visible { outline-color: var(--focus); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .passenger-shell .question,
+  .share-link-status[role="status"],
+  .completion-mark[data-confirmed] {
+    animation: reveal-status .18s ease-out;
+  }
+  @keyframes reveal-status {
+    from { opacity: .65; transform: translateY(3px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; }
+}

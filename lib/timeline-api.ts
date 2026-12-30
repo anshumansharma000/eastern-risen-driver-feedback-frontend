@@ -59,7 +59,18 @@ export function driverTimelineAccess(method: AccessMethod, token?: string): Time
 const adminBase = '/api/v1/admin/timeline';
 const adminData = async <T>(path: string, init?: RequestInit) => (await apiRequest<DataResponse<T>>(adminBase + path, { ...init, cache: 'no-store' })).data;
 export const adminTimeline = {
-    trips: async (page = 1, bookingId?: string, pageSize = 25) => parsePaginatedResponse<TripOverviewRow>(await apiRequest(adminBase + `/trips?page=${page}&pageSize=${pageSize}${bookingId ? `&bookingId=${enc(bookingId)}` : ''}`, { cache: 'no-store' })),
+    trips: async (page = 1, bookingId?: string, pageSize = 25, operational = false) => {
+        const path = adminBase + `/trips?page=${page}&pageSize=${pageSize}${bookingId ? `&bookingId=${enc(bookingId)}` : ''}`;
+        const read = async (query: string) => parsePaginatedResponse<TripOverviewRow>(await apiRequest(query, { cache: 'no-store' }));
+        if (!operational) return read(path);
+        try {
+            return await read(path + '&priority=operational');
+        } catch (cause) {
+            // Older servers reject unknown query parameters.
+            if (!(cause instanceof ApiError) || cause.kind !== 'validation') throw cause;
+            return read(path);
+        }
+    },
     events: async (id: string, page: number) => parsePaginatedResponse<TimelineEvent>(await apiRequest(adminBase + `/bookings/${enc(id)}/events?page=${page}&pageSize=25`, { cache: 'no-store' })),
     link: (booking: string, driver: string, body: {
         expiresAt?: string;

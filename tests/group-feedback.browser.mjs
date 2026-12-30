@@ -34,9 +34,9 @@ const passengerRoute=async route=>{
 await session.route('**/api/v1/**',passengerRoute);
 await session.route('**/mock-photo-upload',route=>route.fulfill({status:200,body:''}));
 async function fill(phone,name='Traveller'){
- await page.getByLabel('Name',{exact:true}).fill(name);await page.getByLabel('Email address',{exact:true}).fill('traveller@example.com');await page.getByLabel('Mobile number',{exact:true}).fill(phone);await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Continue to questions →'}).click();await page.waitForFunction(()=>document.activeElement?.textContent.includes('How was your driver?'));await page.getByRole('button',{name:'5 out of 5'}).click();await page.getByRole('button',{name:'Review feedback →'}).click();await page.getByRole('button',{name:'Continue to photo →',exact:true}).click();
+ await page.getByLabel('Name (optional)',{exact:true}).fill(name);await page.getByLabel('Email address (optional)',{exact:true}).fill('traveller@example.com');await page.getByLabel('Mobile number',{exact:true}).fill(phone);await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Continue to questions →'}).click();await page.waitForFunction(()=>document.activeElement?.textContent.includes('How was your driver?'));await page.getByRole('button',{name:'5 out of 5'}).click();await page.getByRole('button',{name:'Review feedback →'}).click();
 }
-async function another(){await page.getByRole('button',{name:'Give feedback as another traveller'}).click();await page.getByLabel('Mobile number',{exact:true}).waitFor();assert.equal(await page.getByLabel('Name',{exact:true}).inputValue(),'');assert.equal(await page.getByLabel('Mobile number',{exact:true}).inputValue(),'');assert.equal(await page.getByLabel('Mobile number country code',{exact:true}).inputValue(),'+91');}
+async function another(){await page.getByRole('button',{name:'Give feedback as another traveller'}).click();await page.getByLabel('Mobile number',{exact:true}).waitFor();assert.equal(await page.getByLabel('Name (optional)',{exact:true}).inputValue(),'');assert.equal(await page.getByLabel('Mobile number',{exact:true}).inputValue(),'');assert.equal(await page.getByLabel('Mobile number country code',{exact:true}).inputValue(),'+91');}
 try{
  const loginSession=await browser.newContext({viewport:{width:390,height:844}});
  const loginPage=await loginSession.newPage();let loginRequests=0;
@@ -53,13 +53,14 @@ try{
  assert.equal(await loginPage.evaluate(()=>document.activeElement.id),'password');
  assert.equal(loginRequests,0);await loginSession.close();
  await page.goto(base+'/feedback?token=group-token');await page.waitForLoadState('networkidle');await page.getByRole('button',{name:'Continue to questions →'}).click();await page.getByText('Enter your mobile number.',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>document.activeElement.id),'respondentPhone-national');await fill('98765 43210','First');
+ await page.getByText('Add a photo (optional)',{exact:true}).click();
  await page.locator('#library-photo').setInputFiles({name:'first.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jZJkAAAAASUVORK5CYII=','base64')});await page.getByRole('button',{name:'Upload photo',exact:true}).click();await page.getByRole('button',{name:'Submit feedback with photo'}).click();await page.getByRole('heading',{name:'Thank you for sharing your journey.'}).waitFor();assert.match(page.url(),/token=group-token/);
- await another();await fill('44 20 7946 0123','Second');uncertain=true;await page.getByRole('button',{name:'Submit feedback without photo'}).click();await page.getByRole('button',{name:'Retry this response'}).waitFor();await page.getByRole('button',{name:'Retry this response'}).click();await page.getByRole('heading',{name:'Thank you for sharing your journey.'}).waitFor();
+ await another();await fill('44 20 7946 0123','Second');uncertain=true;await page.getByRole('button',{name:'Submit feedback',exact:true}).click();await page.getByRole('button',{name:'Retry this response'}).waitFor();await page.getByRole('button',{name:'Retry this response'}).click();await page.getByRole('heading',{name:'Thank you for sharing your journey.'}).waitFor();
  const submissions=calls.filter(c=>c.path.endsWith('/submissions'));assert.equal(submissions[0].body.respondent.phone,'+919876543210');assert.equal(submissions[1].body.respondent.phone,'+442079460123');assert.equal(submissions[0].body.photoId,'photo-0');assert.equal(submissions[1].body.photoId,undefined);assert.notEqual(submissions[0].body.clientSubmissionId,submissions[1].body.clientSubmissionId);assert.deepEqual(submissions[1].body,submissions[2].body);assert.equal(receipts.size,2);
- await another();await fill('+91.98765.43210');await page.getByRole('button',{name:'Submit feedback without photo'}).click();await page.getByText('Feedback has already been submitted with this phone number for this part of your journey.').waitFor();assert.equal(await page.getByLabel('Mobile number',{exact:true}).isVisible(),true);assert.equal(await page.evaluate(()=>document.activeElement.id),'respondentPhone-national');
- engagement='two';await page.reload();await fill('+919876543210');await page.getByRole('button',{name:'Submit feedback without photo'}).click();await page.getByRole('heading',{name:'Thank you for sharing your journey.'}).waitFor();assert.equal(receipts.size,3);
- await another();await fill('+12025550123');await session.setOffline(true);await page.getByRole('button',{name:'Submit feedback without photo'}).click();await page.getByRole('button',{name:'Retry this response'}).waitFor();await session.setOffline(false);errorCode='CLIENT_SUBMISSION_ID_CONFLICT';await page.getByRole('button',{name:'Retry this response'}).click();await page.getByText(/This response identifier conflicts/).waitFor();assert.equal(await page.getByRole('button',{name:'Retry this response'}).isDisabled(),true);assert.equal(await page.getByText('5',{exact:true}).isVisible(),true);
- closed=true;await page.reload();await page.getByRole('heading',{name:'This feedback link has expired.'}).waitFor();closed=false;mode=false;engagement='single';receipts.clear();phones.clear();await page.reload();await fill('+12025550123');await page.getByRole('button',{name:'Submit feedback without photo'}).click();await page.getByRole('heading',{name:'Thank you for sharing your journey.'}).waitFor();assert.match(page.url(),/feedback\/hand-back/);assert.equal(await page.getByRole('button',{name:'Give feedback as another traveller'}).count(),0);
+ await another();await fill('+91.98765.43210');await page.getByRole('button',{name:'Submit feedback',exact:true}).click();await page.getByText('Feedback has already been submitted with this phone number for this part of your journey.').waitFor();assert.equal(await page.getByLabel('Mobile number',{exact:true}).isVisible(),true);assert.equal(await page.evaluate(()=>document.activeElement.id),'respondentPhone-national');
+ engagement='two';await page.reload();await fill('+919876543210');await page.getByRole('button',{name:'Submit feedback',exact:true}).click();await page.getByRole('heading',{name:'Thank you for sharing your journey.'}).waitFor();assert.equal(receipts.size,3);
+ await another();await fill('+12025550123');await session.setOffline(true);await page.getByRole('button',{name:'Submit feedback',exact:true}).click();await page.getByRole('button',{name:'Retry this response'}).waitFor();await session.setOffline(false);errorCode='CLIENT_SUBMISSION_ID_CONFLICT';await page.getByRole('button',{name:'Retry this response'}).click();await page.getByText(/This response identifier conflicts/).waitFor();assert.equal(await page.getByRole('button',{name:'Retry this response'}).isDisabled(),true);assert.equal(await page.getByText('5',{exact:true}).isVisible(),true);
+ closed=true;await page.reload();await page.getByRole('heading',{name:'This feedback link has expired.'}).waitFor();closed=false;mode=false;engagement='single';receipts.clear();phones.clear();await page.reload();await fill('+12025550123');await page.getByRole('button',{name:'Submit feedback',exact:true}).click();await page.getByRole('heading',{name:'Thank you for sharing your journey.'}).waitFor();assert.match(page.url(),/feedback\/hand-back/);assert.equal(await page.getByRole('button',{name:'Give feedback as another traveller'}).count(),0);
  console.log('Passenger group, photo isolation, duplicate, retry, offline, expired and single-response UI checks passed.');
  const admin=await browser.newContext();const adminPage=await admin.newPage();let group=false,locked=false,collectionClosed=false,bookingReads=0;const linkCalls=[];
  const driver={id:'driver',displayName:'Test Driver',driverCode:'D1',sourceType:'AGENCY',vendorName:null};
@@ -95,6 +96,13 @@ try{
  });
  await admin.addInitScript(() => { window.open=()=>({closed:false,opener:null,close(){},location:{set href(url){window.__whatsappUrl=url}}}); });
  await adminPage.goto(base+'/admin/bookings/detail/?bookingId=booking');await adminPage.getByRole('tab',{name:'Passenger feedback',exact:true}).click();
+ for(const width of [320,390,768]){
+  await adminPage.setViewportSize({width,height:844});
+  const tabs=adminPage.getByRole('tab');
+  assert.equal(await tabs.count(),3);
+  assert.ok(await tabs.evaluateAll(nodes=>nodes.every(tab=>{const rect=tab.getBoundingClientRect();return rect.x>=0&&rect.right<=innerWidth&&rect.height>=44})));
+ }
+ await adminPage.setViewportSize({width:1280,height:844});
  const title = adminPage.getByRole('textbox', { name: 'Feedback title (optional)' });
  const saveBranding = adminPage.getByRole('button', { name: 'Save feedback branding' });
  await title.fill('Your trip with Coastal Tours');
@@ -121,7 +129,7 @@ try{
  await adminPage.getByText('Feedback branding saved.', { exact: true }).waitFor();
  assert.deepEqual(feedbackBranding, { title: null, logo: null });
  await page.reload();
- await page.getByRole('heading', { name: 'Your journey matters to us.' }).waitFor();
+ await page.getByRole('heading', { name: 'How was your journey?' }).waitFor();
  await page.getByText('Journey feedback', { exact: true }).waitFor();
  assert.equal(await logo.count(), 0);
  console.log('Booking branding preview, save, reload, passenger display and clearing passed.');
@@ -149,7 +157,7 @@ try{
  assert.equal(await send.isDisabled(),true);
  await dialog.getByRole('checkbox').check();
  await send.click();
- await dialog.getByText(/queued/).waitFor();
+ await dialog.getByText(/Queued by Twilio/).waitFor();
  assert.equal(invitations.length,1);
  assert.equal(invitations[0].phone,linkData().recipient.phone);
  assert.equal(invitations[0].group,true);
@@ -161,19 +169,30 @@ try{
  await adminPage.getByRole('button',{name:'Share feedback link',exact:true}).click();await adminPage.getByRole('textbox',{name:'Passenger feedback link'}).waitFor();assert.equal(await adminPage.getByRole('textbox',{name:'Passenger feedback link'}).inputValue(),originalUrl);
  await adminPage.getByRole('button',{name:'Close group feedback',exact:true}).click();await adminPage.getByRole('alertdialog').waitFor();const beforeClose=bookingReads;await adminPage.getByRole('alertdialog').getByRole('button',{name:'Close group feedback',exact:true}).click();await adminPage.getByRole('dialog').waitFor({state:'detached'});assert.equal(collectionClosed,true);await adminPage.getByText('Feedback received',{exact:true}).waitFor();assert.ok(bookingReads>beforeClose);
  await admin.close();
+ let driverLinkReads=0, readyTotal=1;
  const driverSession=await browser.newContext({viewport:{width:390,height:844}});const driverPage=await driverSession.newPage();
  await driverSession.route('**/api/v1/**',async route=>{
   const path=new URL(route.request().url()).pathname;let data;
   if(path.includes('/passenger/'))return passengerRoute(route);
   if(path.endsWith('/start-feedback'))data={...engagementData(),allowMultipleSubmissions:true,feedbackAccessToken:'group-token',feedbackAccessTokenExpiresAt:'2099-01-01',feedbackLink:base+'/feedback?token=group-token'};
   else if(path.endsWith('/auth/me'))data={user:{accountId:'driver',driverId:'driver',displayName:'Driver',role:'DRIVER'}};
-  else if(path.endsWith('/feedback-link'))data={...linkData(),recipient:undefined};
-  else if(path.endsWith('/engagements'))return route.fulfill({contentType:'application/json',body:JSON.stringify({data:route.request().url().includes('READY')?[{...engagementData(),status:'READY'}]:[],pagination:{page:1,pageSize:25,total:1}})});
+  else if(path.endsWith('/feedback-link')){driverLinkReads++;data={...linkData(),recipient:undefined};}
+  else if(path.endsWith('/engagements')){
+   const query=new URL(route.request().url()).searchParams;
+   const page=Number(query.get('page')),pageSize=Number(query.get('pageSize'));
+   const total=query.get('status')==='READY'?readyTotal:0;
+   const data=Array.from({length:total},(_,i)=>({
+    ...engagementData(),id:'driver-engagement-'+i,sequenceNumber:i+1,status:'READY',
+    feedbackMode:{allowMultipleSubmissions:group,locked:false}
+   })).slice((page-1)*pageSize,page*pageSize);
+   return route.fulfill({contentType:'application/json',body:JSON.stringify({data,pagination:{page,pageSize,total}})});
+  }
   else throw new Error(`Unexpected driver ${path}`);
   return route.fulfill({contentType:'application/json',body:JSON.stringify({data})});
  });
  await driverPage.goto(base+'/driver');await driverPage.getByRole('checkbox',{name:'Allow feedback from multiple travellers'}).waitFor();
  await driverPage.waitForFunction(()=>!document.querySelector('.feedback-sharing-actions').disabled);
+ assert.equal(driverLinkReads,0,'Driver home should display collection mode without issuing a link');
  for(const width of [320,390,1440]){
   await driverPage.setViewportSize({width,height:900});
   assert.deepEqual(await driverPage.locator('.trip-card, .trip-card button, .trip-card .status').evaluateAll(elements=>elements.filter(e=>{const r=e.getBoundingClientRect();return r.right>innerWidth+1||r.left<0}).map(e=>e.className)),[],`Journey controls must fit at ${width}px`);
@@ -186,9 +205,25 @@ try{
  await driverPage.getByRole('button',{name:'Start passenger handoff'}).click();await driverPage.getByRole('button',{name:'Begin handoff'}).click();
  await driverPage.getByLabel('Mobile number',{exact:true}).waitFor();
  // Reuse the same form helper against the driver handoff page.
- await driverPage.getByLabel('Name',{exact:true}).fill('Offline Traveller');await driverPage.getByLabel('Email address',{exact:true}).fill('offline@example.com');await driverPage.getByLabel('Mobile number',{exact:true}).fill('+33123456789');await driverPage.getByRole('checkbox').check();await driverPage.getByRole('button',{name:'Continue to questions →'}).click();await driverPage.getByRole('button',{name:'5 out of 5'}).click();await driverPage.getByRole('button',{name:'Review feedback →'}).click();await driverPage.getByRole('button',{name:'Continue to photo →',exact:true}).click();
- await driverPage.locator('#library-photo').setInputFiles({name:'offline.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jZJkAAAAASUVORK5CYII=','base64')});await driverPage.getByRole('button',{name:'Upload photo',exact:true}).click();await driverPage.getByRole('button',{name:'Submit feedback with photo'}).waitFor();await driverSession.setOffline(true);await driverPage.getByRole('button',{name:'Submit feedback with photo'}).click();await driverPage.getByRole('heading',{name:'Thank you for sharing your journey.'}).waitFor();
+ await driverPage.getByLabel('Name (optional)',{exact:true}).fill('Offline Traveller');await driverPage.getByLabel('Email address (optional)',{exact:true}).fill('offline@example.com');await driverPage.getByLabel('Mobile number',{exact:true}).fill('+33123456789');await driverPage.getByRole('checkbox').check();await driverPage.getByRole('button',{name:'Continue to questions →'}).click();await driverPage.getByRole('button',{name:'5 out of 5'}).click();await driverPage.getByRole('button',{name:'Review feedback →'}).click();await driverPage.getByText('Add a photo (optional)',{exact:true}).click();
+ await driverPage.locator('#library-photo').setInputFiles({name:'offline.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jZJkAAAAASUVORK5CYII=','base64')});await driverPage.getByRole('button',{name:'Upload photo',exact:true}).click();await driverPage.getByRole('button',{name:'Submit feedback with photo'}).waitFor();await driverSession.setOffline(true);await driverPage.getByRole('button',{name:'Submit feedback with photo'}).click();await driverPage.getByRole('heading',{name:'Feedback saved on this device.'}).waitFor();
  const pending=await driverPage.evaluate(()=>new Promise((resolve,reject)=>{const req=indexedDB.open('eastern-risen-feedback',1);req.onsuccess=()=>{const db=req.result;const get=db.transaction('pending-submissions').objectStore('pending-submissions').getAll();get.onsuccess=()=>{db.close();resolve(get.result)};get.onerror=()=>reject(get.error)};req.onerror=()=>reject(req.error)}));assert.equal(pending.length,1);assert.equal(pending[0].envelope.respondent.name,'Offline Traveller');assert.equal(pending[0].envelope.photoId,'photo-1');assert.equal(pending[0].envelope.clientSubmissionId,pending[0].id);assert.equal(await driverPage.getByRole('button',{name:'Give feedback as another traveller'}).count(),0);
+ await driverSession.setOffline(false);
+ await driverPage.goto(base+'/driver/pending-sync');
+ await driverPage.getByRole('button',{name:'Retry feedback'}).waitFor();
+ await driverPage.waitForFunction(()=>document.querySelector('.stat strong')?.textContent==='0');
+ assert.equal(receipts.has(pending[0].id),true,'Opening the workspace should send the saved response');
+ assert.equal(await driverPage.getByText('Offline Traveller').count(),0);
+ const readsBeforePaging=driverLinkReads;
+ readyTotal=26;
+ await driverPage.goto(base+'/driver');
+ await driverPage.getByRole('button',{name:'Next',exact:true}).click();
+ await driverPage.getByText('Journey group 26',{exact:true}).waitFor();
+ assert.equal(await driverPage.locator('.trip-card').count(),1);
+ assert.equal(driverLinkReads,readsBeforePaging,'Paging should not issue links');
+ readyTotal=1;
+ await driverPage.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+ await driverPage.getByText('Journey group 1',{exact:true}).waitFor();
  await driverSession.close();
  console.log('Admin toggle, authoritative mode, lock recovery, closure refresh and driver boundary UI checks passed.');
 

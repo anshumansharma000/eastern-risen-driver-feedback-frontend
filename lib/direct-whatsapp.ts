@@ -10,6 +10,27 @@ export type WhatsAppSettings = {
 };
 export const settingsPath = "/api/v1/admin/messaging/settings";
 
+export type DriverInvitation = {
+  driverId: string;
+  suffix: string;
+  status: string;
+  createdAt: string;
+};
+
+export function deliveryLabel(status: string) {
+  switch (status) {
+    case "pending": return "Pending · check before retrying";
+    case "queued": return "Queued by Twilio";
+    case "sending": return "Sending";
+    case "sent": return "Sent · awaiting delivery";
+    case "delivered": return "Delivered";
+    case "read": return "Read";
+    case "failed": return "Send failed";
+    case "undelivered": return "Undelivered";
+    default: return "Delivery unconfirmed · check before retrying";
+  }
+}
+
 export function recipientsFor(
   passenger: string,
   extra: string,
@@ -47,12 +68,8 @@ export async function sendInvitations(
           }),
         },
       );
-      report(
-        phone,
-        result.duplicate
-          ? `Already requested · ${result.status}`
-          : result.status,
-      );
+      const label = deliveryLabel(result.status);
+      report(phone, result.duplicate ? `Already requested · ${label}` : label);
     } catch {
       report(
         phone,

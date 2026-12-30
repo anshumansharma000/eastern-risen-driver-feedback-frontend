@@ -482,7 +482,7 @@ test("driver sharing keeps both names and the full private URL in the revised te
   const link = "https://feedback.example/driver-booking/#token=abc-_123";
   const message = buildDriverTripMessage("  Ravi\nSingh ", "  Mr. A & B  ", link);
   const url = new URL(buildWhatsAppShareUrl("+12025550199", message));
-  assert.equal(url.searchParams.get("text"), `Hi Ravi Singh, your trip with Mr. A & B has started. Open this link to update your trip status ${link}. Use this link for further updates in this trip. Don't share the link with others.`);
+  assert.equal(url.searchParams.get("text"), `Hi Ravi Singh, Use this private link to view and update your assigned trips with Mr. A & B. Please keep it confidential. ${link}`);
   assert.equal(url.hash, "");
 });
 
@@ -599,8 +599,8 @@ test("share and passenger UI preserve exact links, bearer tokens, and non-persis
   assert.match(passenger, /apiRequest<\{data:PassengerFeedbackStart\}>\("\/api\/v1\/passenger\/feedback\/start",\{method:"POST",passengerToken:token\}\)/);
   assert.match(passenger, /history\.replaceState\(null,"",`\$\{basePath\}\/feedback\/hand-back\/`\)/);
   assert.doesNotMatch(passenger, /localStorage|sessionStorage/);
-  assert.match(passenger, /if\(sharedLink\)throw new ApiError/);
-  assert.match(passenger, /if\(!sharedLink&&isRetryable\(cause\)\)await enqueue/);
+  assert.match(passenger, /if \(sharedLink \|\| !isRetryable\(cause\)\) throw cause/);
+  assert.match(passenger, /await enqueue\(token, queued\);\s+setSavedOnDevice/);
 });
 
 test("engagement migration removes trip feedback calls and preserves conflict and retry safeguards", () => {
@@ -1006,4 +1006,22 @@ test("phone input respects an edited country code and never repairs invalid char
   for (const raw of ["", "   "]) assert.equal(parsePhoneInput(raw).canonical, "");
   for (const raw of ["+91x9876543210", "91+9876543210", "abc", "1234567890123456"]) assert.equal(parsePhoneInput(raw).invalid, true);
   assert.equal(parsePhoneInput("9876543210", "+").invalid, true);
+});
+
+test("API deadlines apply with a caller signal and cancellations do not trigger retries", async (t) => {
+  t.mock.method(console, "error", () => {});
+  t.mock.method(globalThis, "fetch", async (_, { signal }) => {
+    signal.throwIfAborted();
+    return new Promise((_, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    });
+  });
+  const controller = new AbortController();
+  await assert.rejects(apiRequest("/test", { signal: controller.signal, timeoutMs: 5 }),
+    { code: "REQUEST_TIMEOUT", retryable: true });
+  const pending = apiRequest("/test", { signal: controller.signal });
+  controller.abort();
+  await assert.rejects(pending, { code: "REQUEST_CANCELLED", retryable: false });
+  await assert.rejects(apiRequest("/test", { signal: controller.signal }),
+    { code: "REQUEST_CANCELLED", retryable: false });
 });

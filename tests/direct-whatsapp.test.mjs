@@ -1,6 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { recipientsFor, sendInvitations } from "../lib/direct-whatsapp.ts";
+import { deliveryLabel, recipientsFor, sendInvitations } from "../lib/direct-whatsapp.ts";
+
+test("provider status distinguishes request acceptance, delivery and uncertainty", () => {
+  assert.equal(deliveryLabel("queued"), "Queued by Twilio");
+  assert.equal(deliveryLabel("sent"), "Sent · awaiting delivery");
+  assert.equal(deliveryLabel("delivered"), "Delivered");
+  assert.equal(deliveryLabel("read"), "Read");
+  assert.equal(deliveryLabel("undelivered"), "Undelivered");
+  assert.match(deliveryLabel("unknown"), /check before retrying/);
+});
 
 const a="+919000000001", b="+919000000002";
 test("direct invitations validate all group numbers and restrict individual sends",()=>{
@@ -15,7 +24,7 @@ test("each distinct recipient gets one authenticated request and a separate stat
     return Response.json({data:{status:"queued",duplicate:calls.length===2}});
   });
   await sendInvitations("eng",a,b+","+a,true,(...r)=>results.push(r));
-  assert.deepEqual(results,[[a,"queued"],[b,"Already requested · queued"]]);
+  assert.deepEqual(results,[[a,"Queued by Twilio"],[b,"Already requested · Queued by Twilio"]]);
   assert.deepEqual(calls.map(c=>c.body.phone),[a,b]);
   assert.notEqual(calls[0].body.requestId,calls[1].body.requestId);
   for(const {url,init,body} of calls){

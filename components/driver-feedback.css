@@ -1,0 +1,122 @@
+.driver-shell .driver-feedback-home .page-header {
+  align-items: center;
+  gap: .65rem;
+  margin-bottom: .85rem;
+}
+
+.driver-shell .driver-feedback-home .page-header h1 {
+  font-size: clamp(2rem, 8.5vw, 3.4rem);
+}
+
+.driver-feedback-home .driver-feedback-summary {
+  margin-bottom: .85rem;
+}
+
+.driver-feedback-home .stat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .65rem .85rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.driver-feedback-home .stat strong {
+  margin: 0;
+  font-size: 1.8rem;
+}
+
+.driver-feedback-home .trip-card {
+  padding: 1rem;
+}
+
+.driver-feedback-home .trip-card-head {
+  gap: .5rem;
+}
+
+.driver-feedback-home .trip-card-head > div {
+  flex: 1 1 9rem;
+}
+
+.driver-journey-preview {
+  margin-top: .65rem;
+}
+
+.driver-journey-preview small {
+  display: block;
+  color: var(--muted-foreground);
+}
+
+.driver-feedback-home .feedback-sharing-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .55rem;
+  align-items: stretch;
+  margin-top: .8rem;
+}
+
+.driver-feedback-home .feedback-sharing-actions .button {
+  width: 100%;
+  min-width: 0;
+  padding: .65rem;
+  font-size: .9rem;
+  white-space: normal;
+}
+
+.driver-feedback-home .whatsapp-share {
+  align-items: stretch;
+}
+
+.driver-feedback-home .feedback-collection-mode {
+  margin: .65rem 0 0;
+}
+
+.driver-feedback-home .feedback-collection-mode .check-row {
+  min-height: 44px;
+  margin: 0;
+  align-items: center;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.driver-feedback-home .feedback-collection-mode .field-help {
+  margin: 0;
+  font-size: .8rem;
+}
+
+.driver-feedback-home .feedback-mode-status {
+  margin-bottom: 0;
+}
+
+.driver-feedback-home .trip-actions {
+  margin-top: .65rem;
+  padding-top: .45rem;
+  border-top: 1px solid var(--border);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.driver-feedback-home .feedback-purpose-badges {
+  margin-top: 0;
+}
+
+.driver-feedback-home .trip-actions .text-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+@media (max-width: 700px) {
+  .driver-feedback-home .feedback-sharing-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .driver-feedback-home .whatsapp-share {
+    grid-column: 1 / -1;
+  }
+
+  .driver-feedback-home .stat {
+    padding: .55rem .6rem;
+  }
+}

@@ -1,5 +1,7 @@
 "use client";
 
+import { detailWithList } from "@/lib/admin-list-navigation";
+
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import type { QuestionnaireSummary, QuestionnaireVersionSummary } from "@/lib/contracts";
@@ -47,13 +49,13 @@ export function Questionnaires() {
     {shownError && <ErrorAlert message={shownError.message} requestId={shownError.requestId} />}
     {list.items === null && !list.error && <LoadingCards />}
     {list.items?.length === 0 && !shownError && <EmptyState title="No questionnaires yet">Create a questionnaire and its first draft, then add active questions before publishing.</EmptyState>}
-    {list.items && list.items.length > 0 && <div className="stack" aria-busy={list.loading}>{list.items.map((item) => <section className="card card-pad" key={item.id}><div className="trip-card-head"><div><span className="eyebrow">{questionnairePurposeCopy[item.purpose].label}</span><h2 className="section-title">{item.name}</h2><p className="trip-meta">{questionnairePurposeCopy[item.purpose].help}</p></div><StatusBadge label={item.status} tone={item.status === "ACTIVE" ? "success" : "danger"} /></div><div className="trip-actions"><button className="button button-secondary" aria-expanded={expanded === item.id} onClick={() => setExpanded((current) => current === item.id ? null : item.id)}>{expanded === item.id ? "Hide versions" : "Show versions"}</button></div>{expanded === item.id && <QuestionnaireVersions questionnaireId={item.id} />}</section>)}</div>}
+    {list.items && list.items.length > 0 && <div className="stack" aria-busy={list.loading}>{list.items.map((item) => <section className="card card-pad" key={item.id}><div className="trip-card-head"><div><span className="eyebrow">{questionnairePurposeCopy[item.purpose].label}</span><h2 className="section-title">{item.name}</h2><p className="trip-meta">{questionnairePurposeCopy[item.purpose].help}</p></div><StatusBadge label={item.status} tone={item.status === "ACTIVE" ? "success" : "danger"} /></div><div className="trip-actions"><button className="button button-secondary" aria-expanded={expanded === item.id} onClick={() => setExpanded((current) => current === item.id ? null : item.id)}>{expanded === item.id ? "Hide versions" : "Show versions"}</button></div>{expanded === item.id && <QuestionnaireVersions questionnaireId={item.id} params={search.parameters} />}</section>)}</div>}
     {list.pagination && <PaginationControl {...list.pagination} page={search.page} loading={list.loading} onPageChange={(page) => search.setPage(page, totalPages(list.pagination!.total, list.pagination!.pageSize))} onPageSizeChange={search.setPageSize} />}
     {show && <Modal onDismiss={() => setShow(false)}><form className="dialog" role="dialog" aria-modal="true" onSubmit={create}><span className="eyebrow">First draft included</span><h2>Create questionnaire</h2><div className="field"><label htmlFor="name">Name</label><input className="input" id="name" name="name" maxLength={200} required /></div><div className="field"><label htmlFor="purpose">Feedback section</label><select className="select" id="purpose" name="purpose" required defaultValue=""><option value="" disabled>Choose a section</option>{questionnairePurposes.map((purpose)=><option key={purpose} value={purpose}>{questionnairePurposeCopy[purpose].label}</option>)}</select><small>Only one active questionnaire can be configured for each section.</small></div><div className="dialog-actions"><button type="button" className="button button-secondary" onClick={() => setShow(false)}>Cancel</button><button className="button" disabled={busy}>Create</button></div></form></Modal>}
   </>;
 }
 
-function QuestionnaireVersions({ questionnaireId }: { questionnaireId: string }) {
+function QuestionnaireVersions({ questionnaireId, params }: { questionnaireId: string; params: URLSearchParams }) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [busy, setBusy] = useState(false);
@@ -84,7 +86,7 @@ function QuestionnaireVersions({ questionnaireId }: { questionnaireId: string })
     {shownError && <ErrorAlert message={shownError.message} requestId={shownError.requestId} />}
     {list.items === null && !list.error && <p role="status">Loading versions…</p>}
     {list.items?.length === 0 && !shownError && <p className="trip-meta">No versions are available.</p>}
-    {list.items && list.items.length > 0 && <div className="data-list" aria-busy={list.loading}>{list.items.map((version) => <div className="data-row" key={version.id}><span><strong>Version {version.versionNumber}</strong><small>{version.status === "DRAFT" ? "Editable until published" : "Immutable history"}</small></span><StatusBadge label={version.status} tone={version.status === "ACTIVE" ? "success" : version.status === "DRAFT" ? "warning" : "neutral"} /><span>{version.publishedAt ? new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(version.publishedAt)) : "Not published"}</span><Link className="button button-secondary" href={`/admin/questionnaires/detail?questionnaireId=${encodeURIComponent(questionnaireId)}&version=${encodeURIComponent(version.id)}`}>{version.status === "DRAFT" ? "Edit draft" : "View version"}</Link></div>)}</div>}
+    {list.items && list.items.length > 0 && <div className="data-list" aria-busy={list.loading}>{list.items.map((version) => <div className="data-row" key={version.id}><span><strong>Version {version.versionNumber}</strong><small>{version.status === "DRAFT" ? "Editable until published" : "Immutable history"}</small></span><StatusBadge label={version.status} tone={version.status === "ACTIVE" ? "success" : version.status === "DRAFT" ? "warning" : "neutral"} /><span>{version.publishedAt ? new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(version.publishedAt)) : "Not published"}</span><Link className="button button-secondary" href={detailWithList(`/admin/questionnaires/detail?questionnaireId=${encodeURIComponent(questionnaireId)}&version=${encodeURIComponent(version.id)}`, "questionnaires", params)}>{version.status === "DRAFT" ? "Edit draft" : "View version"}</Link></div>)}</div>}
     {list.pagination && <PaginationControl {...list.pagination} page={page} loading={list.loading} onPageChange={(next) => setPage(Math.max(1, Math.min(next, Math.max(1, totalPages(list.pagination!.total, pageSize)))))} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} />}
   </div>;
 }
