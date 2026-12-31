@@ -447,7 +447,7 @@ test("every editable frontend phone field uses the shared country-aware input", 
   const shared = readFileSync(new URL("../components/phone-input.tsx", import.meta.url), "utf8");
   assert.match(shared, /name=\{`\$\{name\}Country`\}/);
   assert.match(shared, /<input type="hidden" name=\{name\} value=\{submittedValue\}/);
-  assert.match(shared, /parsed.invalid \? PHONE_ERROR/);
+  assert.match(shared, /parsed.invalid \? copy\?\.phoneInvalid \?\? PHONE_ERROR/);
 });
 
 test("optional phones preserve null while present values retain their leading plus", () => {
@@ -889,7 +889,7 @@ test("settings, review, analytics, performance, and completion sources preserve 
   assert.match(analytics,/negativeFeedbackThreshold===null/);
   assert.match(analytics,/accessible data table/);
   for(const forbidden of ["data.respondentName","data.bookingReference","data.comments","data.reviewHistory","data.feedbackId"]) assert.doesNotMatch(performance,new RegExp(forbidden.replace(".","\\.")));
-  assert.match(passenger,/Your feedback helps improve future journeys\./);
+  assert.match(passenger,/copy\.improve/);
   assert.match(passenger,/context\.completion\.timezone/);
 });
 

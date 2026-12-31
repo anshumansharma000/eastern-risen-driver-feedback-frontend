@@ -165,7 +165,15 @@ export async function processTimelineQueue(access: TimelineAccess, bookingId: st
                     }
                     if (photo.blob.size > photo.intent.maxBytes)
                         throw new Error('The photo is too large. Remove it or choose a smaller image.');
-                    await upload(photo.intent, photo.blob);
+                    try {
+                        await upload(photo.intent, photo.blob);
+                    } catch (error) {
+                        // A rejected signed URL cannot be repaired by replaying it.
+                        if (error instanceof ApiError && [400, 401, 403, 404, 410].includes(error.status)) {
+                            delete photo.intent;
+                        }
+                        throw error;
+                    }
                     const verified = await access.complete(photo.intent.id);
                     if (verified.status !== 'READY')
                         throw new Error('This photo cannot be attached. Remove it and choose another image.');

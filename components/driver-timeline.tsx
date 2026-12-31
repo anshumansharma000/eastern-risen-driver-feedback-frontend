@@ -11,6 +11,15 @@ import { formatDateTime, formatTripRange } from '@/lib/timeline-time';
 import { Modal } from './modal';
 import { TimelineFeed, useVisibleRefresh } from './timeline-feed';
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const PHOTO_EXTENSIONS: Record<string, string> = {
+    jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp',
+};
+
+function normalizePhoto(file: File) {
+    const type = file.type === 'image/jpg' ? 'image/jpeg' :
+        file.type || PHOTO_EXTENSIONS[file.name.split('.').pop()?.toLowerCase() ?? ''];
+    return type && type !== file.type ? new File([file], file.name, { type }) : file;
+}
 const PHOTO_LIMIT = 10;
 const PHOTO_SIZE_LIMIT = 10 * 1024 * 1024;
 
@@ -139,7 +148,9 @@ function DriverBooking({ access, bookingId, initialScope = '' }: {
     const refresh = useCallback(() => { if (cleared)
         return; void reload(); if (scope && !unavailable)
         void sync(); }, [reload, sync, scope, unavailable, cleared]);
-    useVisibleRefresh(refresh);
+    // Returning from a camera or file picker fires focus before the input change.
+    // Keep the composer interactive until the driver saves or closes it.
+    useVisibleRefresh(refresh, 30000, !composer);
     const events = useCallback((page: number) => access.events(contextRef.current?.booking.id || bookingId || '', page), [access, bookingId]);
     const photo = useCallback((id: string) => access.photo(id), [access]);
     const trip = context?.trips.find(t => t.id === selected);
@@ -185,7 +196,7 @@ function DriverBooking({ access, bookingId, initialScope = '' }: {
         <div className="page-header"><div><p className="eyebrow">Trip updates</p><h1>{context?.booking.bookingReference || 'Trip updates'}</h1>{context && <p>{context.booking.passengerName} · {formatTripRange(context.booking.startsAt, context.booking.endsAt)}</p>}</div></div>
         {offline && <p className="alert" role="status">You’re offline. Save updates here and keep this page open to send them when connected.</p>}
         {error && <p className="alert" role="alert">{error}</p>}
-        {latestSaved && <p className={`alert ${latestSaved.state === 'Sent' ? 'timeline-success' : ''}`} role="status">{latestSaved.state === 'Sent' ? 'Update sent.' : latestSaved.state === 'Sending' ? 'Sending your update…' : latestSaved.state === 'Needs attention' || latestSaved.state === 'Upload failed' ? 'Update saved on this device. Review it below to finish sending.' : 'Update saved on this device. It will send when connected while this page is open.'}</p>}
+        {latestSaved && <p className={`alert ${latestSaved.state === 'Sent' ? 'timeline-success' : ''}`} role="status">{latestSaved.state === 'Sent' ? 'Update sent.' : latestSaved.state === 'Sending' ? (latestSaved.photos.length ? 'Uploading photos and sending your update…' : 'Sending your update…') : latestSaved.state === 'Needs attention' || latestSaved.state === 'Upload failed' ? 'Update saved on this device. Review it below to finish sending.' : 'Update saved on this device. It will send when connected while this page is open.'}</p>}
         {unavailable ? <section className="card card-pad"><h2>{needsSignIn && access.method === 'LOGIN' ? "Sign in to continue" : "Access unavailable"}</h2><p>{needsSignIn && access.method === 'LOGIN' ? "Your session has ended. Sign in again to reopen this booking." : "Ask your admin to check booking access and the reporting period, then reload this booking."} Unsent work is retained on this device.</p><div className="trip-actions">{needsSignIn && access.method === 'LOGIN' ? <Link className="button" href="/driver/login">Sign in again</Link> : <button className="button" disabled={busy || offline} onClick={() => void reload()}>Check access again</button>}{access.method === 'LOGIN' && <Link className="button button-secondary" href="/driver/bookings">Back to trip updates</Link>}</div></section> : !context ? <p aria-live="polite">Loading booking…</p> : <>
             {context.trips.length > 1 && <div className="field"><label htmlFor="current-trip">Assignment to update</label><select className="select" id="current-trip" value={selected} onChange={e => { setSelected(e.target.value); setComposer(null); }}>{context.trips.map(t => <option key={t.id} value={t.id}>{t.pickupLocation} → {t.destination} · {formatDateTime(t.scheduledAt)} · {progressLabels[t.operationalStatus]}</option>)}</select></div>}
             {!trip ? <p>No currently authorised trips.</p> : <article className="card card-pad driver-current-trip">
@@ -205,7 +216,7 @@ function DriverBooking({ access, bookingId, initialScope = '' }: {
                 <p>Saved on this device. Keep this page open to send updates; they appear in the timeline once received. Clearing browser storage removes unsent work.</p>
                 {pending.some(i => i.state === 'Queued' || i.state === 'Upload failed') && <button className="button button-secondary" onClick={() => void sync(true)} disabled={busy || offline}>Retry saved updates</button>}
                 {pending.map(item => <article className="driver-saved-update" key={item.id}>
-                    <strong>{eventLabels[item.draft.type]} · {item.state}</strong><p className="timeline-meta">{context?.trips.find(t => t.id === item.draft.tripId) && `${context.trips.find(t => t.id === item.draft.tripId)?.pickupLocation} → ${context.trips.find(t => t.id === item.draft.tripId)?.destination} · `}{formatDateTime(item.draft.occurredAt)}</p><p className="timeline-note">{item.draft.note}</p>{item.problem && <p role="alert">{item.problem}</p>}
+                    <strong>{eventLabels[item.draft.type]} · {item.state}</strong><p className="timeline-meta">{context?.trips.find(t => t.id === item.draft.tripId) && `${context.trips.find(t => t.id === item.draft.tripId)?.pickupLocation} → ${context.trips.find(t => t.id === item.draft.tripId)?.destination} · `}{formatDateTime(item.draft.occurredAt)}</p><p className="timeline-note">{item.draft.note}</p>{item.photos.length > 0 && <p>{item.photos.length} {item.photos.length === 1 ? 'photo' : 'photos'} saved on this device</p>}{item.problem && <p role="alert">{item.problem}</p>}
                     <button className="button button-secondary" disabled={busy || offline || item.state === 'Sending'} onClick={async () => { await retryTimelineItem(item.id); await sync(); }}>Retry this update</button>
                     <details className="driver-disclosure"><summary>Saved update options</summary><div className="timeline-actions">
                         <button className="button button-secondary" onClick={() => { const url = URL.createObjectURL(new Blob([exportEntry(item)], { type: 'application/json' })); const a = document.createElement('a'); a.href = url; a.download = 'saved-trip-update.json'; a.click(); URL.revokeObjectURL(url); }}>Export saved update</button>
@@ -225,6 +236,19 @@ function DriverBooking({ access, bookingId, initialScope = '' }: {
         {composer && context && <Composer draft={composer} startsAt={context.booking.startsAt} initialFiles={items.find(i => i.id === composer.clientEventId)?.photos.map(p => p.blob) || []} route={context.trips.find(t => t.id === composer.tripId)} busy={busy} onSave={save} onClose={() => !busy && setComposer(null)}/>}
     </main>;
 }
+function PhotoPreview({ file }: { file: Blob }) {
+    const image = useRef<HTMLImageElement>(null);
+    useEffect(() => {
+        const element = image.current;
+        if (!element) return;
+        const preview = URL.createObjectURL(file);
+        element.src = preview;
+        return () => URL.revokeObjectURL(preview);
+    }, [file]);
+    // eslint-disable-next-line @next/next/no-img-element -- Local object URLs cannot be optimized.
+    return <img ref={image} alt="" width={52} height={52}/>;
+}
+
 function Composer({ draft, startsAt, route, busy, onSave, onClose, initialFiles }: {
     draft: CreateTimelineEvent;
     startsAt: string;
@@ -238,20 +262,25 @@ function Composer({ draft, startsAt, route, busy, onSave, onClose, initialFiles 
     const [confirmed, setConfirmed] = useState(false);
     const [note, setNote] = useState(draft.note || ''), [reason, setReason] = useState(draft.correctionReason || ''), [files, setFiles] = useState<Blob[]>(initialFiles), [location, setLocation] = useState<EventLocation | undefined>(draft.location), [recordedAt, setRecordedAt] = useState(draft.recordedAt), [error, setError] = useState(''), [locBusy, setLocBusy] = useState(false), [locMessage, setLocMessage] = useState('');
     const cameraInput = useRef<HTMLInputElement>(null);
+    const galleryInput = useRef<HTMLInputElement>(null);
     const photoLimitReached = files.length >= PHOTO_LIMIT;
 
     function addPhotos(event: ChangeEvent<HTMLInputElement>) {
         const input = event.currentTarget;
-        const selected = Array.from(input.files || []);
+        const selected = Array.from(input.files || [], normalizePhoto);
         input.value = '';
-        if (!selected.length || busy) return;
+        if (!selected.length) return;
 
         if (files.length + selected.length > PHOTO_LIMIT) {
             setError(`You can attach up to ${PHOTO_LIMIT} photos per update. Remove a photo or choose fewer photos.`);
             return;
         }
-        if (selected.some(file => !PHOTO_TYPES.includes(file.type) || file.size === 0 || file.size > PHOTO_SIZE_LIMIT)) {
-            setError('Choose JPEG, PNG or WebP photos, each between 1 byte and 10 MB.');
+        if (selected.some(file => !PHOTO_TYPES.includes(file.type))) {
+            setError('Choose a JPEG, PNG or WebP photo. If your phone saves HEIC photos, change the camera format to JPEG.');
+            return;
+        }
+        if (selected.some(file => file.size === 0 || file.size > PHOTO_SIZE_LIMIT)) {
+            setError('Each photo must be between 1 byte and 10 MB. Choose a smaller photo.');
             return;
         }
         setFiles(previous => [...previous, ...selected]);
@@ -292,19 +321,34 @@ function Composer({ draft, startsAt, route, busy, onSave, onClose, initialFiles 
     const updateTypes = actionsFor(route?.operationalStatus || 'SCHEDULED').filter(type => type !== 'TRIP_COMPLETED');
     const title = finalAction ? eventLabels[eventType] : 'Post update';
     const noteField = <div className="field"><label htmlFor="event-note">{eventType === 'CORRECTION' ? 'Corrected note (optional)' : 'Note (optional)'}</label><textarea className="textarea" id="event-note" maxLength={4000} placeholder="e.g. Hotel to airport — passengers dropped off" value={note} onChange={e => setNote(e.target.value)}/></div>;
-    return <Modal onDismiss={onClose}><form className="dialog" role="dialog" aria-modal="true" aria-labelledby="composer-title" onSubmit={submit}><h2 id="composer-title" tabIndex={-1}>{title}</h2><p>{route?.pickupLocation} → {route?.destination}</p><p>{formatDateTime(draft.occurredAt)}</p>{!finalAction && <div className="field"><label htmlFor="update-type">What happened?</label><select className="select" id="update-type" value={eventType} onChange={e => setEventType(e.target.value as TimelineEventType)}>{updateTypes.map(type => <option key={type} value={type}>{eventLabels[type]}</option>)}</select></div>}{eventType === 'TRIP_COMPLETED' ? <div><p>This finishes all journeys covered by this assignment. Later journey updates will require an admin to reopen it. Other assignments in this booking stay separate.</p><label><input type="checkbox" required checked={confirmed} onChange={e => setConfirmed(e.target.checked)}/> All journeys for this assignment are finished</label></div> : !needsContent && <p>Record this update for the selected assignment. Add a note to describe the journey or stop.</p>}{eventType === 'CORRECTION' && <div className="field"><label htmlFor="correction-reason">Why are you correcting this update?</label><textarea className="textarea" id="correction-reason" maxLength={1000} required value={reason} onChange={e => setReason(e.target.value)}/></div>}{noteField}<div className="composer-details"><div className="field"><label htmlFor="event-photos">Photos (optional)</label><p className="timeline-meta" id="photo-help">Private · up to 10 JPEG, PNG or WebP photos, 10 MB each.</p><input
-        aria-describedby="photo-help"
-        className="input"
-        id="event-photos"
-        type="file"
-        multiple
-        accept={PHOTO_TYPES.join(',')}
-        disabled={busy || photoLimitReached}
-        onChange={addPhotos}
-    />
-    <input ref={cameraInput} type="file" accept="image/*" capture="environment" hidden disabled={busy || photoLimitReached} onChange={addPhotos}/>
-    <button type="button" className="button button-secondary" aria-describedby="photo-help" disabled={busy || photoLimitReached} onClick={() => cameraInput.current?.click()}>
-        Take photo
-    </button>
-    </div><ul>{files.map((f, i) => <li key={i}>{(f as File).name || `Photo ${i + 1}`} <button type="button" disabled={busy} onClick={() => setFiles(old => old.filter((_, n) => n !== i))}>Remove</button></li>)}</ul><details className="driver-disclosure"><summary>Location (optional)</summary><div className="timeline-actions"><button type="button" className="button button-secondary" disabled={locBusy || busy} onClick={() => void capture()}>Include my location</button>{location && <button type="button" className="button button-secondary" onClick={() => { setLocation(undefined); setLocMessage('Location omitted.'); }}>Remove location</button>}</div><p role="status">{locBusy ? 'Capturing location…' : locMessage}</p></details></div>{error && <p className="alert" role="alert">{error}</p>}<div className="dialog-actions"><button type="button" className="button button-secondary" disabled={busy} onClick={onClose}>Cancel</button><button className="button" disabled={busy || locBusy || (eventType === 'TRIP_COMPLETED' && !confirmed)}>{busy ? 'Saving…' : eventType === 'TRIP_COMPLETED' ? 'Finish assignment' : 'Save update'}</button></div></form></Modal>;
+    return <Modal onDismiss={onClose}><form className="dialog" role="dialog" aria-modal="true" aria-labelledby="composer-title" onSubmit={submit}><h2 id="composer-title" tabIndex={-1}>{title}</h2><p>{route?.pickupLocation} → {route?.destination}</p><p>{formatDateTime(draft.occurredAt)}</p>{!finalAction && <div className="field"><label htmlFor="update-type">What happened?</label><select className="select" id="update-type" value={eventType} onChange={e => setEventType(e.target.value as TimelineEventType)}>{updateTypes.map(type => <option key={type} value={type}>{eventLabels[type]}</option>)}</select></div>}{eventType === 'TRIP_COMPLETED' ? <div><p>This finishes all journeys covered by this assignment. Later journey updates will require an admin to reopen it. Other assignments in this booking stay separate.</p><label><input type="checkbox" required checked={confirmed} onChange={e => setConfirmed(e.target.checked)}/> All journeys for this assignment are finished</label></div> : !needsContent && <p>Record this update for the selected assignment. Add a note to describe the journey or stop.</p>}{eventType === 'CORRECTION' && <div className="field"><label htmlFor="correction-reason">Why are you correcting this update?</label><textarea className="textarea" id="correction-reason" maxLength={1000} required value={reason} onChange={e => setReason(e.target.value)}/></div>}{noteField}<div className="composer-details">
+    <div className="field">
+        <label htmlFor="event-photos">Photos (optional)</label>
+        <p className="timeline-meta" id="photo-help">Up to 10 JPEG, PNG or WebP photos, 10 MB each. Photos upload when you save the update.</p>
+        <div className="composer-photo-actions">
+            <button type="button" className="button button-secondary" aria-describedby="photo-help"
+                disabled={busy || photoLimitReached} onClick={() => galleryInput.current?.click()}>
+                Choose photos
+            </button>
+            <button type="button" className="button button-secondary" aria-describedby="photo-help"
+                disabled={busy || photoLimitReached} onClick={() => cameraInput.current?.click()}>
+                Take photo
+            </button>
+        </div>
+        <input ref={galleryInput} id="event-photos" type="file" multiple hidden
+            accept={PHOTO_TYPES.join(',')} disabled={busy || photoLimitReached} onChange={addPhotos}/>
+        <input ref={cameraInput} type="file" accept="image/*" capture="environment" hidden
+            disabled={busy || photoLimitReached} onChange={addPhotos}/>
+        <p role="status">{files.length > 0 && `${files.length} ${files.length === 1 ? 'photo' : 'photos'} attached`}</p>
+        {files.length > 0 && <ul className="composer-photos">
+            {files.map((file, index) => <li key={index}>
+                <PhotoPreview file={file}/>
+                <span>{(file as File).name || `Photo ${index + 1}`}</span>
+                <button type="button" className="button button-plain" disabled={busy}
+                    aria-label={`Remove photo ${index + 1}`}
+                    onClick={() => setFiles(old => old.filter((_, n) => n !== index))}>Remove</button>
+            </li>)}
+        </ul>}
+    </div>
+    <details className="driver-disclosure"><summary>Location (optional)</summary><div className="timeline-actions"><button type="button" className="button button-secondary" disabled={locBusy || busy} onClick={() => void capture()}>Include my location</button>{location && <button type="button" className="button button-secondary" onClick={() => { setLocation(undefined); setLocMessage('Location omitted.'); }}>Remove location</button>}</div><p role="status">{locBusy ? 'Capturing location…' : locMessage}</p></details></div>{error && <p className="alert" role="alert">{error}</p>}<div className="dialog-actions"><button type="button" className="button button-secondary" disabled={busy} onClick={onClose}>Cancel</button><button className="button" disabled={busy || locBusy || (eventType === 'TRIP_COMPLETED' && !confirmed)}>{busy ? 'Saving…' : eventType === 'TRIP_COMPLETED' ? 'Finish assignment' : 'Save update'}</button></div></form></Modal>;
 }

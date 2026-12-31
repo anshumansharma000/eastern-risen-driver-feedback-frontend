@@ -10,6 +10,19 @@ const ctx={booking:{id:'booking',bookingReference:'TEST-BOOKING',passengerName:'
 const session=await browser.newContext({viewport:{width:390,height:844}});
 const calls=[],events=[],receipts=new Map();let uncertain=false,deny=false;
 const page=await session.newPage();
+const imageBytes=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jZJkAAAAASUVORK5CYII=','base64');
+let photoIntents=0, uploadedPhoto;
+await session.route('**/fixture-upload/*',async route=>{
+ const request=route.request();
+ assert.equal(request.method(),'PUT');
+ assert.equal(request.headers().authorization,undefined);
+ assert.equal(request.headers().cookie,undefined);
+ assert.equal(request.headers()['content-type'],'image/png');
+ assert.deepEqual(request.postDataBuffer(),imageBytes);
+ if(request.url().endsWith('/rejected'))return route.fulfill({status:403});
+ uploadedPhoto=request.postDataBuffer();
+ return route.fulfill({status:200});
+});
 page.on('pageerror',e=>{throw e});
 await session.route('**/api/v1/**',async route=>{
  const request=route.request(),url=new URL(request.url()),path=url.pathname,method=request.method();calls.push({path,method,headers:request.headers(),body:request.postData()});
@@ -19,6 +32,15 @@ await session.route('**/api/v1/**',async route=>{
  assert.equal(request.headers().authorization,'Bearer fixture-link');assert.equal(request.headers().cookie,undefined);
  if(deny)return route.fulfill({status:403,contentType:'application/json',body:JSON.stringify({error:{code:'DRIVER_LINK_INVALID',message:'Access unavailable',requestId:'fixture-denial'}})});
  if(path.endsWith('/context'))return respond(ctx);
+ if(path.endsWith('/photo-uploads')){
+  assert.deepEqual(request.postDataJSON(),{tripId:'trip',assignmentVersion:3,contentType:'image/png',sizeBytes:imageBytes.length});
+  const id=++photoIntents===1?'rejected':'photo-fixture';
+  return respond({id,method:'PUT',uploadUrl:base+'/fixture-upload/'+id,headers:{'Content-Type':'image/png'},expiresAt:'2099-01-01T00:00:00Z',maxBytes:10485760},201);
+ }
+ if(path.endsWith('/photo-uploads/photo-fixture/complete')){
+  assert.ok(uploadedPhoto);
+  return respond({id:'photo-fixture',status:'READY',completedAt:current()});
+ }
  if(path.endsWith('/events')&&method==='GET')return route.fulfill({contentType:'application/json',body:JSON.stringify({data:events,pagination:{page:1,pageSize:25,total:events.length}})});
  if(path.endsWith('/events')&&method==='POST'){
   const body=request.postDataJSON();const replayed=receipts.has(body.clientEventId);const receipt=receipts.get(body.clientEventId)||{id:`receipt-${receipts.size}`,receivedAt:current(),replayed:false};
@@ -41,10 +63,32 @@ try{
  await page.getByRole('button',{name:'Post update',exact:true}).click();
  await page.getByLabel('What happened?',{exact:true}).selectOption('DROPPED_OFF');
  assert.equal(await page.getByLabel('Note (optional)').isVisible(),true);
- assert.equal(await page.getByLabel('Photos (optional)').isVisible(),true);
+ assert.equal(await page.getByRole('button',{name:'Choose photos'}).isVisible(),true);
  assert.equal(await page.getByRole('button',{name:'Include my location',exact:true}).count(),0);
+ // Simulate focus returning from a camera or gallery before the file change arrives.
+ async function attach(name, capture, fileName) {
+  const pendingPicker=page.waitForEvent('filechooser');
+  await page.getByRole('button',{name,exact:true}).click();
+  const picker=await pendingPicker;
+  assert.equal(await picker.element().getAttribute('capture'),capture);
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  assert.equal(await picker.element().isDisabled(),false);
+  await picker.setFiles({name:fileName,mimeType:'image/png',buffer:imageBytes});
+ }
+ await attach('Take photo','environment','camera.png');
+ await page.getByText('1 photo attached',{exact:true}).waitFor();
+ await attach('Choose photos',null,'driver.png');
+ await page.getByText('2 photos attached',{exact:true}).waitFor();
+ await page.waitForFunction(()=>[...document.querySelectorAll('.composer-photos img')].filter(img=>img.naturalWidth>0).length===2);
+ await page.getByRole('button',{name:'Remove photo 1'}).click();
+ await page.getByText('driver.png',{exact:false}).waitFor();
  await page.getByRole('button',{name:'Save update',exact:true}).click();
+ await page.getByText('1 photo saved on this device',{exact:true}).waitFor();
+ assert.equal(events.length,0);
+ await page.getByRole('button',{name:'Retry this update',exact:true}).click();
  await page.getByText('Update sent.',{exact:true}).waitFor();
+ assert.equal(photoIntents,2);
+ assert.deepEqual(events[0].photoIds,['photo-fixture']);
  await page.waitForFunction(()=>{const button=[...document.querySelectorAll('button')].find(b=>b.textContent==='Post update');return button&&!button.disabled});
  assert.equal(await page.getByRole('region',{name:'Saved updates',exact:true}).count(),0);
  assert.equal(events[0].type,'DROPPED_OFF');assert.equal(events.some(e=>e.type==='TRIP_COMPLETED'),false);
@@ -60,7 +104,7 @@ try{
  await page.getByText('Update sent.',{exact:true}).waitFor();
  await page.waitForFunction(()=>{const button=[...document.querySelectorAll('button')].find(b=>b.textContent==='Post update');return button&&!button.disabled});
  assert.equal(await page.getByRole('region',{name:'Saved updates',exact:true}).count(),0);
- const retries=calls.filter(c=>c.method==='POST'&&JSON.parse(c.body).clientEventId===uncertainBody.clientEventId);assert.equal(retries.length,2);assert.equal(retries[0].body,retries[1].body);
+ const retries=calls.filter(c=>c.method==='POST'&&c.path.endsWith('/events')&&JSON.parse(c.body).clientEventId===uncertainBody.clientEventId);assert.equal(retries.length,2);assert.equal(retries[0].body,retries[1].body);
  await session.setOffline(true);
  await page.getByRole('button',{name:'Post update',exact:true}).click();
  await page.getByLabel('Note (optional)').fill('Offline device entry');
@@ -165,11 +209,13 @@ try{
    const score={averageScore:4,responseCount:1,answerCount:1};
    return data({overall:analyticsWithScores?score:{averageScore:null,responseCount:0,answerCount:0},negativeFeedbackThreshold:null,negativeFeedbackCount:null,categories:[],drivers:analyticsWithScores?[{...score,driver:{id:'named-driver',displayName:'Ada Driver',sourceType:'AGENCY',vendorName:null}}]:[],sources:[],vendors:analyticsWithScores?[{...score,vendorId:'named-vendor',vendorName:'Mountain Travel'}]:[],monthlyTrend:[],meta:{timezone:'Asia/Kolkata',dateBasis:'SUBMITTED_AT',month:null}});
   }
-  if(path.endsWith('/events'))return route.fulfill({contentType:'application/json',body:JSON.stringify({data:[],pagination:{page:1,pageSize:25,total:0}})});
+  if(path==='/api/v1/admin/timeline/photos/photo-fixture/url')return data({url:base+'/fixture-preview.png',expiresAt:'2099-01-01T00:00:00Z'});
+  if(path.endsWith('/events'))return route.fulfill({json:{data:[events[0]],pagination:{page:1,pageSize:25,total:1}}});
   if(path.endsWith('/link')){if(r.method()==='DELETE')return route.fulfill({status:204});return data({id:'link',bookingId:'booking',driverId:'linked-driver',expiresAt:new Date(Date.now()+86400000).toISOString(),link:base+'/driver-booking/#token=fixture-admin-link'})}
   if(path.endsWith('/progress')){overview.operationalStatus=r.postDataJSON().status;return data({tripId:'trip',status:overview.operationalStatus})}
   throw new Error('Unexpected admin API: '+path);
  });
+ await adminSession.route('**/fixture-preview.png',route=>route.fulfill({contentType:'image/png',body:uploadedPhoto}));
  adminPage.on('dialog',dialog=>dialog.accept());
  await adminPage.goto(base+'/admin/bookings/detail?bookingId=booking');
  await adminPage.getByRole('tab',{name:'Overview',exact:true}).waitFor();
@@ -197,6 +243,13 @@ try{
  assert.equal(adminCalls.filter(c=>c.path.includes('/timeline/')).length,readsBefore);
  await adminPage.getByRole('tab',{name:'Trip updates',exact:true}).click();
  assert.equal(await adminPage.getByLabel('Link expiry (optional, your device timezone)').inputValue(),'2099-01-01T12:00');
+ await adminPage.getByText('Driver photos (1)',{exact:true}).waitFor();
+ await adminPage.getByRole('button',{name:'View driver photo',exact:true}).click();
+ const photoDialog=adminPage.getByRole('dialog',{name:'Private attachment'});
+ await photoDialog.getByRole('img',{name:'Private trip attachment'}).waitFor();
+ await adminPage.waitForFunction(()=>document.querySelector('.timeline-photo')?.naturalWidth===1);
+ assert.equal(adminCalls.filter(c=>c.path==='/api/v1/admin/timeline/photos/photo-fixture/url').length,1);
+ await photoDialog.getByRole('button',{name:'Close',exact:true}).click();
  await adminPage.getByRole('button',{name:'Refresh progress',exact:true}).click();
  assert.equal(await adminPage.getByLabel('Link expiry (optional, your device timezone)').inputValue(),'2099-01-01T12:00');
  await adminPage.getByLabel('Link expiry (optional, your device timezone)').fill('');
@@ -301,7 +354,7 @@ try{
   throw new Error('Unexpected login API: '+path);
  });
  await loginPage.goto(base+'/driver/bookings/detail?bookingId=booking');await loginPage.getByRole('heading',{name:'TEST-BOOKING',exact:true}).waitFor();assert.equal(loginPosts,0);
- await loginPage.getByRole('button',{name:'Post update',exact:true}).click();await loginPage.getByLabel('Note (optional)').fill('Login driver update');assert.equal(await loginPage.getByLabel('Photos (optional)').isVisible(),true);assert.equal(await loginPage.getByLabel('Note (optional)').inputValue(),'Login driver update');await loginPage.getByRole('button',{name:'Save update',exact:true}).click();await loginPage.getByText('Update sent.',{exact:true}).waitFor();assert.equal(loginPosts,1);
+ await loginPage.getByRole('button',{name:'Post update',exact:true}).click();await loginPage.getByLabel('Note (optional)').fill('Login driver update');assert.equal(await loginPage.getByRole('button',{name:'Choose photos'}).isVisible(),true);assert.equal(await loginPage.getByLabel('Note (optional)').inputValue(),'Login driver update');await loginPage.getByRole('button',{name:'Save update',exact:true}).click();await loginPage.getByText('Update sent.',{exact:true}).waitFor();assert.equal(loginPosts,1);
  const nav=loginPage.getByRole('navigation',{name:'Driver primary navigation',exact:true});
  const boxes=await nav.getByRole('link').evaluateAll(links=>links.map(link=>({top:link.getBoundingClientRect().top,height:link.getBoundingClientRect().height,width:link.getBoundingClientRect().width})));
  assert.equal(boxes.length,4);assert.equal(new Set(boxes.map(b=>b.top)).size,1);assert.equal(boxes.every(b=>b.height>=44&&b.width>=44),true);
@@ -313,7 +366,7 @@ try{
   await ready();
   await loginPage.getByRole('button',{name:'Post update',exact:true}).click();
   await loginPage.getByLabel('What happened?',{exact:true}).selectOption(type);
-  assert.equal(await loginPage.getByLabel('Photos (optional)').isVisible(),true);
+  assert.equal(await loginPage.getByRole('button',{name:'Choose photos'}).isVisible(),true);
   const before=loginPosts;
   await loginPage.getByLabel('Note (optional)').fill(`Optional note for ${type}`);
   await loginPage.getByRole('button',{name:'Save update',exact:true}).click();

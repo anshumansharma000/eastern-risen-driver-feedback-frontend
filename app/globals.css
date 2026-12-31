@@ -494,3 +494,32 @@ a { color: inherit; text-decoration: none; }
 @media (prefers-reduced-motion: reduce) {
   .skeleton { animation: none; }
 }
+
+.timeline-attachments { display:grid; gap:.6rem; margin:1rem 0; padding:1rem; border:1px solid var(--border); border-radius:10px; background:var(--surface-subtle); }
+.timeline-attachment-actions { display:flex; flex-wrap:wrap; gap:.6rem; }
+
+.composer-photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+}
+.composer-photo-actions .button {
+  flex: 1 1 8rem;
+  padding-inline: .65rem;
+}
+.composer-photos {
+  display: grid;
+  gap: .6rem;
+}
+.composer-photos li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  gap: .65rem;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.composer-photos img {
+  border-radius: 8px;
+  object-fit: cover;
+}
+.composer-photos .button { padding-inline: .3rem; }

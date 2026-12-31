@@ -52,9 +52,9 @@ export function driverTimelineAccess(method: AccessMethod, token?: string): Time
     if (method === 'LINK' && !token)
         throw new Error('A current booking link is required.');
     const base = method === 'LINK' ? '/api/v1/driver-link/timeline' : '/api/v1/driver/timeline';
-    const request = <T>(path: string, init: RequestInit = {}) => apiRequest<T>(base + path, { ...init, cache: 'no-store', ...(method === 'LINK' ? { driverLinkToken: token } : {}) });
-    const data = async <T>(path: string, init?: RequestInit) => (await request<DataResponse<T>>(path, init)).data;
-    return { method, context: id => data(method === 'LINK' ? '/context' : `/bookings/${enc(id || '')}/context`), events: async (id, page) => parsePaginatedResponse<TimelineEvent>(await request(`/bookings/${enc(id)}/events?page=${page}&pageSize=25`)), submit: body => data('/events', { method: 'POST', body: JSON.stringify(body) }), intent: body => data('/photo-uploads', { method: 'POST', body: JSON.stringify(body) }), complete: id => data(`/photo-uploads/${enc(id)}/complete`, { method: 'POST' }), photo: id => data(`/photos/${enc(id)}/url`) };
+    const request = <T>(path: string, init: RequestInit & { timeoutMs?: number } = {}) => apiRequest<T>(base + path, { ...init, cache: 'no-store', ...(method === 'LINK' ? { driverLinkToken: token } : {}) });
+    const data = async <T>(path: string, init?: RequestInit & { timeoutMs?: number }) => (await request<DataResponse<T>>(path, init)).data;
+    return { method, context: id => data(method === 'LINK' ? '/context' : `/bookings/${enc(id || '')}/context`), events: async (id, page) => parsePaginatedResponse<TimelineEvent>(await request(`/bookings/${enc(id)}/events?page=${page}&pageSize=25`)), submit: body => data('/events', { method: 'POST', body: JSON.stringify(body) }), intent: body => data('/photo-uploads', { method: 'POST', body: JSON.stringify(body) }), complete: id => data(`/photo-uploads/${enc(id)}/complete`, { method: 'POST', timeoutMs: 30_000 }), photo: id => data(`/photos/${enc(id)}/url`) };
 }
 const adminBase = '/api/v1/admin/timeline';
 const adminData = async <T>(path: string, init?: RequestInit) => (await apiRequest<DataResponse<T>>(adminBase + path, { ...init, cache: 'no-store' })).data;

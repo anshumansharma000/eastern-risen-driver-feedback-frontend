@@ -8,6 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import type { AdminFeedbackAnswer, AdminFeedbackDetail, AdminFeedbackPhotoAccessResponse, AdminFeedbackSummary, AdminFeedbackView, AgencySettings, FeedbackReviewState } from "@/lib/contracts";
 import { ApiError, apiRequest, errorMessage, getData } from "@/lib/api";
 import { categoryLabel, formatInTimezone, invalidateCaches, scoreLabel } from "@/lib/feedback-contract";
+import { feedbackLanguages } from "@/lib/feedback-language";
 import { questionnairePurposeCopy } from "@/lib/feedback-sections";
 import { ErrorAlert, LoadingCards, StatusBadge } from "./ui";
 import { Modal } from "./modal";
@@ -148,7 +149,7 @@ export function AdminFeedbackDetailView({ feedbackId, view }: { feedbackId: stri
       {!archived && <div className="trip-actions detail-actions">{detail.reviewState === "NORMAL" ? <button className="button button-secondary" onClick={() => setAction("FLAGGED")}>Flag feedback</button> : <button className="button button-secondary" onClick={() => setAction("NORMAL")}>Unflag feedback</button>}<button className="button button-danger" onClick={() => setAction("ARCHIVED")}>Archive feedback</button></div>}
       <div className="grid-2 detail-grid"><section className="card card-pad"><h2 className="section-title">Passenger</h2><Definition items={[["Name", detail.respondent.name], ["Phone", detail.respondent.phone], ["Email", detail.respondent.email], ["Booking reference", detail.respondent.bookingReference]]} /></section><section className="card card-pad"><h2 className="section-title">Journey group {detail.engagement.sequenceNumber}</h2><Definition items={[["Driver",detail.driver.displayName],["Driver type",detail.driver.sourceType==="AGENCY"?"Agency driver":`Outsourced · ${detail.driver.vendorName||"Vendor unavailable"}`]]}/><ol className="history-list">{[...detail.trips].sort((a,b)=>a.scheduledAt.localeCompare(b.scheduledAt)).map(trip=><li key={trip.id}><strong>{trip.pickupLocation} → {trip.destination}</strong><small>{formatInTimezone(trip.scheduledAt,timezone)} – {formatInTimezone(trip.scheduledEndAt,timezone)} · {trip.vehicle.displayName} · {trip.vehicle.registrationNumber}</small></li>)}</ol></section></div>
       {detail.photo&&<section className="card card-pad admin-photo-card"><div className="section-heading"><div><p className="eyebrow">Passenger-provided</p><h2 className="section-title">Trip photo</h2></div><button type="button" className="button button-secondary" disabled={photoLoading} onClick={()=>{refreshedAfterFailure.current=false;void viewPhoto(true)}}>{photoLoading?"Getting secure photo…":"View photo"}</button></div><Definition items={[["Size",formatAdminBytes(detail.photo.byteSize)],["Attached",formatInTimezone(detail.photo.attachedAt,timezone)]]}/>{photoVisible&&<div className="admin-photo-viewer">{photoLoading&&<div className="skeleton" aria-label="Loading photo"/>}{photoError&&<div className="alert" role="alert"><strong>Photo unavailable</strong><div>{photoError}</div><button type="button" className="button button-secondary" onClick={()=>{refreshedAfterFailure.current=false;void viewPhoto(true)}}>Request a fresh link</button></div>}{photoAccess&&!photoLoading&&<img src={photoAccess.url} alt="Passenger-provided trip photo with the driver" onError={()=>void refreshFailedPhoto()}/>}</div>}</section>}
-      <AnswerList answers={answers} />
+      <AnswerList answers={answers} language={detail.language} key={detail.id} />
       <div className="grid-2 detail-grid"><section className="card card-pad"><h2 className="section-title">Review history</h2>{detail.reviewHistory.length === 0 ? <p>No administrative review actions.</p> : <ol className="history-list">{detail.reviewHistory.map(event => <li key={event.id}><strong>{event.action.toLowerCase()}</strong> by {event.performedBy.displayName}<small>{formatInTimezone(event.createdAt, timezone)}{event.reason ? ` · ${event.reason}` : " · No reason supplied"}</small></li>)}</ol>}</section><details className="card card-pad technical-details"><summary>Technical details</summary><Definition items={[["Consent version", detail.consentVersionId], ["Consented at", formatInTimezone(detail.consentedAt, timezone)], ...detail.questionnaireSections.map((section)=>[`${questionnairePurposeCopy[section.purpose].label} version`,section.questionnaireVersionId] as [string,string])]} /></details></div>
     </div>
 
@@ -181,8 +182,40 @@ export function AdminFeedbackDetailView({ feedbackId, view }: { feedbackId: stri
   </div>;
 }
 
-function AnswerList({ answers, print = false }: { answers: AdminFeedbackAnswer[]; print?: boolean }) {
-  return <section className={print ? "print-answers" : "card card-pad feedback-answers"}><h2 className="section-title">Feedback answers</h2>{!print && <p className="trip-meta">Clear responses to each question, grouped by feedback section.</p>}<div className="answer-list">{answers.map((answer, index) => <article key={answer.id} className="answer-row"><header><span className="answer-number">{index + 1}</span><span className="answer-category">{questionnairePurposeCopy[answer.purpose].label} · {categoryLabel(answer.category)}</span>{answer.numericScore !== null && <strong className="answer-score">Score: {answer.numericScore.toFixed(2)}</strong>}</header><h3>{answer.prompt}</h3><div className="answer-response"><span className="answer-response-label">Response</span><div className="answer-value"><HumanAnswerValue value={answer.value} questionType={answer.questionType} /></div></div></article>)}</div></section>;
+function AnswerList({ answers, language = "en", print = false }: {
+  answers: AdminFeedbackAnswer[];
+  language?: AdminFeedbackDetail["language"];
+  print?: boolean;
+}) {
+  const [showEnglish, setShowEnglish] = useState(false);
+  const canTranslate = answers.some(answer => answer.englishPrompt || answer.englishLabels);
+  return <section className={print ? "print-answers" : "card card-pad feedback-answers"}>
+    <h2 className="section-title">Feedback answers</h2>
+    {language !== "en" && <p className="trip-meta">Recorded in <span lang={language}>{feedbackLanguages[language]}</span></p>}
+    {!print && canTranslate && <button className="button button-secondary" type="button"
+      aria-pressed={showEnglish} onClick={() => setShowEnglish(!showEnglish)}>
+      {showEnglish ? "Hide English translations" : "Show English translations"}
+    </button>}
+    <div className="answer-list">
+      {answers.map((answer, index) => <article key={answer.id} className="answer-row">
+        <header>
+          <span className="answer-number">{index + 1}</span>
+          <span className="answer-category">{questionnairePurposeCopy[answer.purpose].label} · {categoryLabel(answer.category)}</span>
+          {answer.numericScore !== null && <strong className="answer-score">Score: {answer.numericScore.toFixed(2)}</strong>}
+        </header>
+        <h3 lang={language}>{answer.prompt}</h3>
+        {showEnglish && answer.englishPrompt && answer.englishPrompt !== answer.prompt &&
+          <p className="trip-meta" lang="en">{answer.englishPrompt}</p>}
+        <div className="answer-response">
+          <span className="answer-response-label">Response</span>
+          <div className="answer-value">
+            <div lang={language}><HumanAnswerValue value={answer.value} questionType={answer.questionType} /></div>
+            {showEnglish && answer.englishLabels && <p lang="en" className="trip-meta">{answer.englishLabels.join(", ")}</p>}
+          </div>
+        </div>
+      </article>)}
+    </div>
+  </section>;
 }
 
 function HumanAnswerValue({ value, questionType }: { value: unknown; questionType?: AdminFeedbackAnswer["questionType"] }) {
@@ -223,7 +256,7 @@ function PrintReport({ detail, answers, timezone, mode, brand, view }: { detail:
     <header className="print-report-header"><p>{userCopy ? "User copy" : "Agent copy"}</p>{userCopy ? <h1>{detail.respondent.name||"Traveller feedback"}</h1> : <div className="print-report-brand"><img src={`${basePath}/${brand.logo}`} alt="" aria-hidden="true" /><h1>{brand.name}</h1></div>}<h2>{view==="DRIVER"?"Driver":"Company"} feedback report</h2><span>{userCopy ? `Issued by ${COMPANY_NAME}` : `Prepared for ${detail.respondent.name||"Traveller feedback"}`}</span></header>
     <section className="print-report-summary"><div><span>Booking reference</span><strong>{detail.bookingReference}</strong></div><div><span>Submitted</span><strong>{formatInTimezone(detail.submittedAt, timezone)}</strong></div><div><span>Overall score</span><strong>{scoreLabel(detail.overallScore)}</strong></div></section>
     <section className="print-report-details"><div><h2>Passenger</h2><Definition items={[["Name", detail.respondent.name], ["Phone", detail.respondent.phone], ["Email", detail.respondent.email]]} /></div><div><h2>Journey group {detail.engagement.sequenceNumber}</h2><Definition items={[["Driver",detail.driver.displayName],["Covered trips",String(detail.trips.length)],...detail.trips.map((trip,index)=>[`Trip ${index+1}`,`${trip.pickupLocation} → ${trip.destination} · ${trip.vehicle.displayName}`] as [string,string])]} /></div></section>
-    <AnswerList answers={answers} print />
+    <AnswerList answers={answers} language={detail.language} print />
     <footer><span>{userCopy ? COMPANY_NAME : brand.name}</span><span>Booking {detail.bookingReference}</span></footer>
   </article>;
 }

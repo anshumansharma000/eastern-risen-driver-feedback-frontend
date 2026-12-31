@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import type {
   AdminQuestion,
   DataResponse,
+  FeedbackTranslations,
   QuestionCategory,
   QuestionnaireVersion,
   QuestionType,
@@ -14,6 +15,7 @@ import type {
 import { ApiError, apiRequest, errorPresentation, type ApiErrorPresentation } from "@/lib/api";
 import { ErrorAlert, LoadingCards, StatusBadge } from "./ui";
 import { AlertDialog } from "./alert-dialog";
+import { cleanTranslations, FeedbackTranslationFields } from "./feedback-translation-fields";
 
 const types: QuestionType[] = ["STAR_RATING", "EMOJI_RATING", "YES_NO", "SINGLE_CHOICE", "MULTIPLE_CHOICE", "TEXT"];
 const categories: QuestionCategory[] = ["OVERALL_EXPERIENCE", "DRIVING_SAFETY", "PUNCTUALITY", "CLEANLINESS", "PROFESSIONALISM", "VEHICLE_CONDITION", "ARRIVAL_EXPERIENCE", "TOUR_EXPERIENCE", "TOUR_COORDINATION", "CUSTOM"];
@@ -24,6 +26,7 @@ type EditableOption = {
   clientKey: string;
   valueKey: string;
   label: string;
+  translations?: FeedbackTranslations;
   scoreValue: number | null;
 };
 type EditableQuestion = Omit<AdminQuestion, "id" | "displayOrder" | "options"> & {
@@ -60,6 +63,7 @@ const toEditable = (question: AdminQuestion): EditableQuestion => ({
   clientKey: question.id,
   stableKey: question.stableKey,
   prompt: question.prompt,
+  translations: question.translations,
   questionType: question.questionType,
   category: question.category,
   status: question.status,
@@ -71,6 +75,7 @@ const toEditable = (question: AdminQuestion): EditableQuestion => ({
     clientKey: crypto.randomUUID(),
     valueKey: option.valueKey,
     label: option.label,
+    translations: option.translations,
     scoreValue: option.scoreValue,
   })),
 });
@@ -196,6 +201,7 @@ export function QuestionnaireEditor({ questionnaireId }: { questionnaireId: stri
         return {
           stableKey: question.stableKey,
           prompt: question.prompt,
+          translations: cleanTranslations(question.translations),
           questionType: question.questionType,
           category: question.category,
           status: question.status,
@@ -206,6 +212,7 @@ export function QuestionnaireEditor({ questionnaireId }: { questionnaireId: stri
           options: question.options.map((option) => ({
             valueKey: option.valueKey,
             label: option.label,
+            translations: cleanTranslations(option.translations),
             scoreValue: option.scoreValue,
           })),
         };
@@ -297,7 +304,7 @@ export function QuestionnaireEditor({ questionnaireId }: { questionnaireId: stri
                 <input className="input" aria-invalid={!!fieldErrors[`${questionPath}.stableKey`]} value={question.stableKey} disabled={!editable} onChange={(event) => update(index, { stableKey: event.target.value })} />
               </EditorField>
               <EditorField label="Question prompt" error={fieldErrors[`${questionPath}.prompt`]}>
-                <input className="input" aria-invalid={!!fieldErrors[`${questionPath}.prompt`]} value={question.prompt} disabled={!editable} maxLength={1000} onChange={(event) => update(index, { prompt: event.target.value })} />
+                <input className="input" aria-invalid={!!fieldErrors[`${questionPath}.prompt`]} value={question.prompt} disabled={!editable} maxLength={1000} onChange={(event) => update(index, { prompt: event.target.value, translations: undefined })} />
               </EditorField>
               <EditorField label="Question type">
                 <select
@@ -377,7 +384,7 @@ export function QuestionnaireEditor({ questionnaireId }: { questionnaireId: stri
                             value={option.label}
                             disabled={!editable}
                             maxLength={200}
-                            onChange={(event) => updateOption(index, optionIndex, { label: event.target.value })}
+                            onChange={(event) => updateOption(index, optionIndex, { label: event.target.value, translations: undefined })}
                           />
                         </EditorField>
                         <EditorField label="Stable value key" error={fieldErrors[`${optionPath}.valueKey`]}>
@@ -409,6 +416,21 @@ export function QuestionnaireEditor({ questionnaireId }: { questionnaireId: stri
                 </ol>
               </div>
             )}
+            <details className="support-details">
+              <summary>Passenger translations</summary>
+              <p className="trip-meta">Editing English text clears its translations. Blank fields use a built-in translation if available, otherwise English.</p>
+              <FeedbackTranslationFields
+                label="Question" values={question.translations} maxLength={1000} readOnly={!editable}
+                onChange={translations => update(index, { translations })}
+              />
+              {question.options.map((option, optionIndex) => (
+                <FeedbackTranslationFields
+                  key={option.clientKey} label={`Option ${optionIndex + 1}`} values={option.translations}
+                  maxLength={200} readOnly={!editable}
+                  onChange={translations => updateOption(index, optionIndex, { translations })}
+                />
+              ))}
+            </details>
           </section>
         })}
       </div>

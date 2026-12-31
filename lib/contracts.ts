@@ -98,7 +98,9 @@ export type UpdateVehicleRequest = Partial<CreateVehicleRequest>;
 export interface QuestionnaireSummary { id:string; name:string; purpose:QuestionnairePurpose; status:"ACTIVE"|"ARCHIVED"; createdAt:string; updatedAt:string; archivedAt:string|null }
 export type QuestionnaireVersionStatus="DRAFT"|"ACTIVE"|"RETIRED"|"ARCHIVED";
 export interface QuestionnaireVersionSummary { id:string; questionnaireId:string; purpose:QuestionnairePurpose; versionNumber:number; status:QuestionnaireVersionStatus; publishedAt:string|null; retiredAt:string|null; createdAt:string; updatedAt:string }
-export interface AdminQuestion { id:string; stableKey:string; prompt:string; questionType:QuestionType; category:QuestionCategory; status:"ACTIVE"|"INACTIVE"|"ARCHIVED"; isRequired:boolean; contributesToScore:boolean; displayOrder:number; scoreMin:number|null; scoreMax:number|null; options:PassengerOption[] }
+export type FeedbackLanguage = "en" | "hi" | "mr" | "gu";
+export type FeedbackTranslations = Partial<Record<Exclude<FeedbackLanguage, "en">, string>>;
+export interface AdminQuestion { translations?: FeedbackTranslations; id:string; stableKey:string; prompt:string; questionType:QuestionType; category:QuestionCategory; status:"ACTIVE"|"INACTIVE"|"ARCHIVED"; isRequired:boolean; contributesToScore:boolean; displayOrder:number; scoreMin:number|null; scoreMax:number|null; options:PassengerOption[] }
 export interface QuestionnaireVersion extends QuestionnaireVersionSummary { questionnaireName:string; questions:AdminQuestion[] }
 export interface Trip {
   id: string; engagementId:string|null; booking: { id:string; bookingReference:string; passengerName:string }; pickupLocation: string; destination: string; scheduledAt: string; scheduledEndAt: string;
@@ -134,15 +136,20 @@ export interface AdminFeedbackShare extends FeedbackLink {
   recipient: { name:string; phone:E164Phone|null };
 }
 export interface AdminFeedbackShareResponse { data:AdminFeedbackShare }
-export interface PassengerOption { valueKey: string; label: string; scoreValue: number | null; displayOrder: number }
+export interface PassengerOption { translations?: FeedbackTranslations; valueKey: string; label: string; scoreValue: number | null; displayOrder: number }
 export interface PassengerQuestion {
   id: string; stableKey: string; prompt: string; questionType: QuestionType; category: QuestionCategory;
   isRequired: boolean; displayOrder: number; contributesToScore: boolean; scoreMin: number | null; scoreMax: number | null; options: PassengerOption[];
 }
 export interface QuestionnaireSection { purpose:QuestionnairePurpose; title:string; questionnaireId:string; questionnaireVersionId:string; versionNumber:number; questions:PassengerQuestion[] }
 export interface QuestionnaireSnapshot { schemaVersion:2; sections:QuestionnaireSection[] }
-export interface ConsentVersion { id: string; version: number; content: string; effectiveAt: string; retiredAt: string | null }
+export interface ConsentVersion { translations?: FeedbackTranslations; id: string; version: number; content: string; effectiveAt: string; retiredAt: string | null }
 export interface PassengerContext {
+  questionTranslations?: Array<{
+    questionId: string;
+    translations: FeedbackTranslations;
+    options: Array<{ valueKey: string; translations: FeedbackTranslations }>;
+  }>;
   feedbackBranding?: FeedbackBranding;
   allowMultipleSubmissions: boolean;
   engagement:{id:string;sequenceNumber:number;bookingReference:string;driver:{displayName:string};trips:Array<{id:string;pickupLocation:string;destination:string;scheduledAt:string;scheduledEndAt:string;vehicle:Omit<VehicleSummary,"id">}>};
@@ -153,6 +160,7 @@ export interface PassengerFeedbackStart { engagementId:string; status:"FEEDBACK_
 export type AnswerValue = number | string | boolean | string[];
 export interface FeedbackAnswer { questionId: string; value: AnswerValue }
 export interface SubmitFeedbackRequest {
+  language?: FeedbackLanguage;
   clientSubmissionId: string; questionnaireSnapshot: QuestionnaireSnapshot;
   respondent: { name?: string; phone: E164Phone; email?: string; bookingReference?: string; consentAccepted: true; consentedAt: string };
   answers: FeedbackAnswer[]; submittedAt: string; submissionMode: "ONLINE" | "OFFLINE_SYNC"; photoId?: string;
@@ -173,6 +181,7 @@ export interface AdminFeedbackSummary {
   submittedAt:string; receivedAt:string; submissionMode:FeedbackSubmissionMode; reviewState:FeedbackReviewState; overallScore:number|null;
 }
 export interface AdminFeedbackAnswer {
+  englishPrompt?: string; englishLabels?: string[];
   id:string; questionId:string; stableKey:string; prompt:string; questionType:QuestionType; category:QuestionCategory; purpose:QuestionnairePurpose; displayOrder:number; value:unknown; numericScore:number|null;
 }
 export interface FeedbackReviewEvent {
@@ -181,6 +190,7 @@ export interface FeedbackReviewEvent {
 export interface AdminFeedbackPhotoSummary { id:string; contentType:string; byteSize:number; attachedAt:string }
 export interface AdminFeedbackPhotoAccessResponse { data:{ id:string; url:string; expiresAt:string; contentType:string; byteSize:number } }
 export interface AdminFeedbackDetail extends AdminFeedbackSummary {
+  language?: FeedbackLanguage;
   respondent:{name:string;phone:E164Phone;email:string;bookingReference:string};
   engagement:{sequenceNumber:number}; trips:Array<{id:string;pickupLocation:string;destination:string;scheduledAt:string;scheduledEndAt:string;vehicle:{registrationNumber:string;displayName:string}}>;
   consentVersionId:string; consentedAt:string; questionnaireSections:Array<{purpose:QuestionnairePurpose;questionnaireVersionId:string;displayOrder:number}>; answers:AdminFeedbackAnswer[]; reviewHistory:FeedbackReviewEvent[]; photo:AdminFeedbackPhotoSummary|null;
