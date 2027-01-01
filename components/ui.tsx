@@ -1,8 +1,16 @@
 import type { ReactNode } from "react";
+import { FeedbackIcon } from "./feedback-icon";
 import type { ApiErrorKind, ApiErrorPresentation, NormalizedFieldError } from "@/lib/api";
 
 export function StatusBadge({ label, tone = "neutral" }: { label: string; tone?: string }) { return <span className={`status status-${tone}`}>{label}</span>; }
-export function EmptyState({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) { return <div className="card empty"><div className="empty-mark" aria-hidden="true">↗</div><h2>{title}</h2><p>{children}</p>{action}</div>; }
+export function EmptyState({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
+  return <div className="card empty">
+    <div className="empty-mark" aria-hidden="true"><FeedbackIcon name="empty" /></div>
+    <h2>{title}</h2>
+    <p>{children}</p>
+    {action}
+  </div>;
+}
 type ErrorAlertProps=Partial<ApiErrorPresentation>&{message:string};
 const errorTitle=(kind?:ApiErrorKind)=>kind==="authorization"?"Access forbidden":kind==="not-found"?"Resource not found":kind==="server"||kind==="transport"?"The service is temporarily unavailable":"We couldn’t complete that.";
 export function ErrorAlert({message,code,developerMessage,requestId,kind}:ErrorAlertProps){

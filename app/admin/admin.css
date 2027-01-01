@@ -1,0 +1,276 @@
+/* Admin navigation and page headings */
+.admin-shell .sidebar .brand {
+  margin-inline: .35rem;
+  max-width: calc(100% - .7rem);
+}
+
+.admin-shell .side-nav a {
+  gap: .65rem;
+  font-size: .925rem;
+}
+
+.admin-shell .side-nav svg { flex: none; }
+.admin-shell .side-nav a[data-active="true"] {
+  background: #f6dfcf;
+  color: var(--primary-hover);
+}
+
+.admin-shell .nav-group-title {
+  margin: 1rem .85rem .25rem;
+  letter-spacing: .1em;
+}
+
+.admin-shell .side-footer .button {
+  border-color: transparent;
+  font-weight: 650;
+  color: var(--muted-foreground);
+}
+
+.admin-shell .account .status {
+  background: transparent;
+  font-weight: 600;
+  padding-inline: .25rem;
+}
+
+.admin-shell .page:has(.overview-header, .booking-header) {
+  padding-block-start: clamp(1.25rem, 3vw, 2.5rem);
+}
+
+.admin-shell :is(.overview-header, .booking-header) h1 {
+  font-size: clamp(1.875rem, 4vw, 3rem);
+  margin-block: .25rem;
+}
+
+.admin-shell .booking-header {
+  justify-content: flex-start;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .75rem 1rem;
+  margin-bottom: .85rem;
+}
+
+.admin-shell .booking-header > .status { align-self: flex-start; margin-top: 1.75rem; }
+.admin-shell .booking-header p { margin-top: .4rem; text-wrap: balance; }
+.admin-shell .booking-header + .detail-actions { margin-block: .75rem; }
+.admin-shell .booking-tabs { margin-block: .75rem 1.25rem; }
+.admin-shell .booking-tabs button { font-weight: 650; }
+.admin-shell .booking-tabs button[aria-selected="true"] {
+  background: #fff3e9;
+  border-radius: 8px 8px 0 0;
+  color: var(--primary-hover);
+}
+
+.admin-shell .booking-summary { gap: .875rem; }
+.admin-shell .booking-summary .stat { padding: 1.1rem 1.25rem; }
+.admin-shell .booking-summary [data-missing="true"] strong {
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+
+/* Dashboard and booking progress */
+.admin-shell .progress-snapshot,
+.admin-shell .booking-updates > .timeline-section { margin-top: 0; }
+.admin-shell .progress-snapshot { margin-bottom: 2rem; }
+.admin-shell .timeline-section .section-heading { align-items: center; gap: .75rem; }
+.admin-shell .timeline-section .section-heading h2,
+.admin-shell .analytics-heading h2 { margin-bottom: 0; }
+.admin-shell .timeline-section .section-heading + p {
+  color: var(--muted-foreground);
+  margin: .5rem 0 1rem;
+  font-size: .9rem;
+}
+.admin-shell .progress-row {
+  padding: 1rem 1.25rem;
+  overflow-wrap: anywhere;
+  font-size: .925rem;
+}
+.admin-shell .progress-row:hover { background: #fff8f1; }
+.admin-shell .progress-row > div:first-child a {
+  font-size: .875rem;
+  font-weight: 750;
+  text-decoration: none;
+}
+.admin-shell .progress-row > div:first-child a:hover { text-decoration: underline; }
+.admin-shell .progress-row strong { margin-block: .2rem; }
+.admin-shell .progress-row-update { color: var(--muted-foreground); }
+.admin-shell .progress-row-open { white-space: nowrap; }
+.admin-shell .progress-footer .button {
+  min-height: 44px;
+  padding: .5rem .85rem;
+  font-size: .875rem;
+  font-weight: 650;
+}
+
+.admin-shell .progress-trip { overflow-wrap: anywhere; }
+.admin-shell .progress-trip h3 { font-size: 1.125rem; }
+.admin-shell .progress-trip .status,
+.admin-shell .progress-row-state .status {
+  max-width: 100%;
+  white-space: normal;
+  line-height: 1.4;
+}
+.admin-shell .progress-trip .status::before { flex: none; }
+.admin-shell .progress-trip > .status { margin-top: .65rem; }
+.admin-shell .progress-times { padding-block: .85rem; }
+.admin-shell .progress-latest { color: var(--muted-foreground); }
+.admin-shell .progress-latest strong { color: var(--foreground); }
+.admin-shell .progress-trip .timeline-actions { margin-bottom: 0; }
+.admin-shell .progress-trip .timeline-actions button { font-size: .9rem; font-weight: 650; }
+
+/* Analytics */
+.admin-shell .analytics-heading { margin-bottom: 1rem; }
+.admin-shell .analytics-filters { gap: 1rem; }
+.admin-shell .analytics-filters .field > span {
+  font-size: .875rem;
+  font-weight: 700;
+}
+.admin-shell .analytics-filters :is(input, select) {
+  width: 100%;
+  min-height: 46px;
+  padding-block: .6rem;
+  font-size: .9rem;
+}
+.admin-shell .metric-grid .stat {
+  display: flex;
+  flex-direction: column;
+  gap: .4rem;
+}
+.admin-shell .metric-grid .stat strong {
+  margin: 0;
+  font: 650 1.625rem/1.25 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.admin-shell .metric-grid .stat small { font-size: .85rem; }
+.admin-shell .score-section[data-empty="true"] { padding-block: 1rem; }
+.admin-shell .score-section[data-empty="true"] h2 { margin-bottom: .4rem; }
+.admin-shell .score-section .timeline-meta { margin: 0; }
+.admin-shell .score-bar { font-size: .9rem; }
+.admin-shell .score-bar .score-track { height: 8px; background: var(--surface-subtle); }
+.admin-shell .score-bar strong { font-variant-numeric: tabular-nums; }
+.admin-shell .score-table { font-size: .9rem; }
+.admin-shell .score-table :is(td, th):not(:first-child) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.admin-shell .score-table th { letter-spacing: .045em; }
+.admin-shell .score-table thead th { overflow-wrap: normal; }
+.admin-shell .analytics-split {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
+}
+.admin-shell .score-table tbody tr:last-child > * { border-bottom: 0; }
+.admin-shell .score-table .dimension-button { font-weight: 650; }
+
+/* The driver feed shares the markup, so the event rail stays inside admin booking panels. */
+.admin-shell .booking-updates-grid .timeline-list {
+  position: relative;
+  margin: 1rem 0 0 .4rem;
+  padding-left: 1.25rem;
+  gap: .875rem;
+  border-left: 1px solid var(--border);
+}
+.admin-shell .booking-updates-grid .timeline-list > li {
+  position: relative;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 1.1rem;
+}
+.admin-shell .booking-updates-grid .timeline-list > li::before {
+  content: "";
+  position: absolute;
+  top: 1.5rem;
+  left: calc(-1.25rem - 7px);
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--secondary);
+  box-shadow: 0 0 0 4px var(--background);
+}
+.admin-shell .timeline-list > li[data-event-type="DELAY"]::before { background: var(--warning); }
+.admin-shell .timeline-list > li[data-event-type="TRIP_COMPLETED"]::before { background: var(--success); }
+.admin-shell .timeline-list > li[data-event-type="CORRECTION"]::before { background: var(--muted-foreground); }
+.admin-shell .timeline-event-title { font-weight: 750; font-size: 1.05rem; margin-bottom: .3rem; }
+.admin-shell .timeline-event-title span,
+.admin-shell .timeline-event-meta { color: var(--muted-foreground); font-size: .875rem; font-weight: 500; }
+.admin-shell .timeline-event-title, .admin-shell .timeline-event-meta { text-wrap: pretty; }
+.admin-shell .timeline-list + .button { margin-top: 1rem; }
+.admin-shell .timeline-note { margin-top: .75rem; }
+.admin-shell .timeline-list summary { font-size: .9rem; font-weight: 650; cursor: pointer; }
+.admin-shell .timeline-list details:last-child { margin-bottom: 0; }
+.admin-shell .timeline-attachments {
+  margin: .75rem 0 0;
+  padding: .75rem;
+  background: var(--surface-subtle);
+  border: 0;
+}
+.admin-shell .timeline-attachments strong {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  font-size: .875rem;
+}
+.admin-shell .timeline-attachment-actions .button {
+  min-height: 44px;
+  padding: .5rem .75rem;
+  background: var(--surface);
+  font-size: .875rem;
+  font-weight: 650;
+}
+.admin-shell .driver-access-section { padding-top: 0; min-width: 0; }
+.admin-shell .driver-link-card { padding: 1.125rem; overflow-wrap: anywhere; }
+.admin-shell .driver-link-card .timeline-actions { gap: .5rem; margin-block: .875rem; }
+.admin-shell .driver-link-card .button { font-size: .9rem; padding-inline: .75rem; }
+.admin-shell .driver-link-card .input { min-width: 0; max-width: 100%; }
+.admin-shell .driver-link-card .access-options summary { min-height: 44px; padding-block: .5rem; }
+
+/* Passenger feedback branding */
+.admin-shell .booking-feedback-branding {
+  padding: 1.25rem;
+  box-shadow: none;
+  min-width: 0;
+}
+.admin-shell .booking-feedback-branding .section-title { margin: 0; font-size: 1.4rem; }
+.admin-shell .feedback-branding-preview { background: var(--surface-subtle); }
+.admin-shell .feedback-branding-fields .field {
+  margin: 0;
+  font-size: .875rem;
+  font-weight: 650;
+  min-width: 0;
+}
+.admin-shell .feedback-branding-fields .input { min-width: 0; font-weight: 400; }
+.admin-shell .feedback-branding-fields small { font-weight: 400; }
+.admin-shell .feedback-branding-fields input[type="file"] { padding: .4rem; }
+.admin-shell .feedback-branding-fields input::file-selector-button {
+  margin-right: .65rem;
+  padding: .55rem .75rem;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.admin-shell .feedback-branding-fields .toolbar { margin: .25rem 0 0; }
+.admin-shell .booking-feedback-branding [role="status"]:empty { display: none; }
+
+@media (min-width: 601px) and (max-width: 1199px) {
+  .admin-shell .analytics-filters { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .admin-shell .analytics-filters .field { grid-column: span 2; }
+  .admin-shell .analytics-filters .field:nth-child(n+4) { grid-column: span 3; }
+}
+@media (min-width: 1200px) {
+  .admin-shell .analytics-filters { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  .admin-shell .booking-header { align-items: flex-start; }
+  .admin-shell .booking-header > .status { margin-top: 0; }
+  .admin-shell .score-bar .score-track { grid-column: 1 / -1; }
+  .admin-shell .metric-grid .stat { padding: 1rem; }
+}
+@media (max-width: 600px) {
+  .admin-shell .progress-row { padding: 1rem; gap: .75rem; }
+  .admin-shell .progress-row-state .status { max-width: 120px; }
+  .admin-shell .booking-feedback-branding { padding: 1rem; }
+  .admin-shell .booking-updates-grid .timeline-list { padding-left: 1rem; }
+  .admin-shell .booking-updates-grid .timeline-list > li::before { left: calc(-1rem - 7px); }
+  .admin-shell .timeline-section .section-heading { flex-wrap: wrap; }
+  .admin-shell .timeline-section .section-heading .button { font-size: .875rem; padding-inline: .85rem; }
+}

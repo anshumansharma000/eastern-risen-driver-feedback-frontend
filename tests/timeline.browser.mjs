@@ -311,7 +311,24 @@ try{
  assert.equal(await adminPage.evaluate(()=>window.__driverUrl),undefined);
  assert.equal(adminCalls.filter(c=>c.path.endsWith('/link')).length,priorLinks+1);
  console.log('Driver WhatsApp missing number, manual link, direct consent and send passed.');
- await adminPage.getByText('More actions',{exact:true}).click();
+ const moreActions=adminPage.getByText('More actions',{exact:true});
+ const actionMenu=adminPage.locator('.booking-action-menu');
+ for(const width of [1280,768,390]){
+  await adminPage.setViewportSize({width,height:844});
+  await moreActions.click();
+  await actionMenu.waitFor();
+  const bounds=await actionMenu.evaluate(menu=>{
+   const rect=menu.getBoundingClientRect();
+   return {left:rect.left,right:rect.right,viewport:innerWidth,documentWidth:document.documentElement.scrollWidth};
+  });
+  assert.ok(bounds.left>=0&&bounds.right<=bounds.viewport&&bounds.documentWidth<=bounds.viewport,
+   `Booking actions overflow at ${width}px: ${JSON.stringify(bounds)}`);
+  if(width!==390){
+   await adminPage.keyboard.press('Escape');
+   await actionMenu.waitFor({state:'hidden'});
+   assert.ok(await moreActions.evaluate(trigger=>document.activeElement===trigger));
+  }
+ }
  await adminPage.getByRole('button',{name:'Mark completed',exact:true}).click();
  assert.equal(adminCalls.some(c=>c.method==='PATCH'&&c.path==='/api/v1/admin/bookings/booking'),false);
  await adminPage.getByRole('alertdialog').getByRole('button',{name:'Cancel',exact:true}).click();

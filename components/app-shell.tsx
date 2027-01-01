@@ -13,6 +13,7 @@ import {
 import { DriverSyncContext, useDriverSync } from "./sync-summary";
 import { recordUxEvent } from "@/lib/ux-metrics";
 import { Brand } from "./brand";
+import { AdminNavIcon } from "./admin-nav-icon";
 import { apiRequest, errorPresentation, getData, type ApiErrorPresentation } from "@/lib/api";
 import { ErrorAlert } from "./ui";
 import type { Principal } from "@/lib/contracts";
@@ -159,6 +160,7 @@ export function AppShell({
             data-active={active}
             aria-current={active ? "page" : undefined}
           >
+            {role === "admin" && <AdminNavIcon href={href} />}
             {itemLabel}{href === "/driver/pending-sync" && syncBadge}
           </Link>
           </Fragment>

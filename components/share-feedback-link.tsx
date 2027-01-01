@@ -2,6 +2,7 @@
 
 import { useBookingDelivery, DeliveryDialog, FeedbackGroup } from "./whatsapp-messaging";
 import Link from "next/link";
+import { FeedbackIcon } from "./feedback-icon";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { DriverEngagement, EngagementStatus, FeedbackLink } from "@/lib/contracts";
 import { ApiError, apiRequest, errorMessage, errorPresentation, type ApiErrorPresentation } from "@/lib/api";
@@ -274,7 +275,7 @@ export function FeedbackLinkDialog({ details, loading = false, error = null, onR
       <div className="dialog-actions">
         <button className="button button-secondary" onClick={onDismiss}>Close</button>
         {canShare && <button className="button button-secondary" disabled={expired||loading} onClick={() => void share()}>Share…</button>}
-        <button className="button" disabled={expired||loading} onClick={() => void copy()}>{copyState === "copied" ? "Copied" : "Copy link"}</button>
+        <button className="button" disabled={expired||loading} onClick={() => void copy()}><FeedbackIcon name={copyState === "copied" ? "check" : "copy"}/>{copyState === "copied" ? "Copied" : "Copy link"}</button>
       </div>
     </>}
   </section></Modal>;

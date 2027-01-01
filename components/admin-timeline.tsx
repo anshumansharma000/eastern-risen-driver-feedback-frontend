@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { FeedbackIcon } from "./feedback-icon";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, getData } from "@/lib/api";
 import { accountPaths } from "@/lib/account-api";
@@ -60,7 +61,7 @@ export function AdminOperationalOverview({bookingId,active=true,compact=false,en
   return <section className={`timeline-section ${compact?"progress-snapshot":""}`} aria-label={compact?"Booking progress summary":"Booking trip progress"}>
     <div className="section-heading">
       <div><p className="eyebrow">Booking operations</p><h2 className="section-title">{compact?"Booking progress":"Trip progress"}</h2></div>
-      <button className="button button-secondary" disabled={busy} onClick={()=>void load()}>{busy&&updated?"Refreshing…":"Refresh progress"}</button>
+      <button className="button button-secondary" disabled={busy} onClick={()=>void load()}><FeedbackIcon name="refresh"/>{busy&&updated?"Refreshing…":"Refresh progress"}</button>
     </div>
     <p className="timeline-meta">{compact?"Open a booking to review its timeline and manage driver access.":"Review progress for each trip. Booking closure remains a separate action."}</p>
     {message&&<p className="alert timeline-success" role="status">{message}</p>}
@@ -268,7 +269,7 @@ function DriverLinkControls({bookingId,driverId,name,passengerName,endsAt,active
         <WhatsAppLogo /> {operation === "share" ? "Preparing…" : "Share with WhatsApp"}
       </button>
       <button className={link?"button button-secondary":"button"} disabled={busy||!active} onClick={()=>void issue()}>{operation === "access" ? "Working…" : "Issue / refresh access"}</button>
-      {link&&<button className="button" disabled={busy || !active} onClick={async()=>{try{await navigator.clipboard.writeText(link.link);setMessage("Driver booking link copied.")}catch{setError("Clipboard is unavailable. Open the link below to copy it.")}}}>Copy driver booking link</button>}
+      {link&&<button className="button" disabled={busy || !active} onClick={async()=>{try{await navigator.clipboard.writeText(link.link);setMessage("Driver booking link copied.")}catch{setError("Clipboard is unavailable. Open the link below to copy it.")}}}><FeedbackIcon name="copy"/>Copy driver booking link</button>}
     </div>
     {link&&<details className="access-options"><summary>Show link for manual copying</summary><input className="input" readOnly aria-label={`${name} driver booking link`} value={link.link} onFocus={event=>event.target.select()}/></details>}
     <details className="access-options" open={advanced} onToggle={event=>setAdvanced(event.currentTarget.open)}><summary>Access options</summary>

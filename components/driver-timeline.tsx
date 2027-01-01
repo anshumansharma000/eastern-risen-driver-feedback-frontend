@@ -9,6 +9,7 @@ import { accessScope, actionsFor, eventLabels, progressLabels, timelineError, va
 import { exportEntry, newQueueItem, removeQueuedPhoto, retryTimelineItem, syncTimelineQueue, timelineStore, withTimelineLock, type TimelineQueueItem } from '@/lib/timeline-queue';
 import { formatDateTime, formatTripRange } from '@/lib/timeline-time';
 import { Modal } from './modal';
+import { FeedbackIcon } from './feedback-icon';
 import { TimelineFeed, useVisibleRefresh } from './timeline-feed';
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const PHOTO_EXTENSIONS: Record<string, string> = {
@@ -193,15 +194,16 @@ function DriverBooking({ access, bookingId, initialScope = '' }: {
         return <main className="page"><h1>Booking access cleared</h1><p>Saved updates remain on this device. Reopen a valid booking link to review them.</p></main>;
     return <main className="page timeline-driver">
         {access.method === 'LOGIN' && <Link className="text-link feedback-back" href="/driver/bookings">← Back to trip updates</Link>}
-        <div className="page-header"><div><p className="eyebrow">Trip updates</p><h1>{context?.booking.bookingReference || 'Trip updates'}</h1>{context && <p>{context.booking.passengerName} · {formatTripRange(context.booking.startsAt, context.booking.endsAt)}</p>}</div></div>
+        <div className="page-header"><div><p className="eyebrow">Trip updates</p><h1>{context?.booking.bookingReference || 'Trip updates'}</h1>{context && <p>{context.booking.passengerName} · <span className="driver-schedule">{formatTripRange(context.booking.startsAt, context.booking.endsAt)}</span></p>}</div></div>
         {offline && <p className="alert" role="status">You’re offline. Save updates here and keep this page open to send them when connected.</p>}
         {error && <p className="alert" role="alert">{error}</p>}
         {latestSaved && <p className={`alert ${latestSaved.state === 'Sent' ? 'timeline-success' : ''}`} role="status">{latestSaved.state === 'Sent' ? 'Update sent.' : latestSaved.state === 'Sending' ? (latestSaved.photos.length ? 'Uploading photos and sending your update…' : 'Sending your update…') : latestSaved.state === 'Needs attention' || latestSaved.state === 'Upload failed' ? 'Update saved on this device. Review it below to finish sending.' : 'Update saved on this device. It will send when connected while this page is open.'}</p>}
         {unavailable ? <section className="card card-pad"><h2>{needsSignIn && access.method === 'LOGIN' ? "Sign in to continue" : "Access unavailable"}</h2><p>{needsSignIn && access.method === 'LOGIN' ? "Your session has ended. Sign in again to reopen this booking." : "Ask your admin to check booking access and the reporting period, then reload this booking."} Unsent work is retained on this device.</p><div className="trip-actions">{needsSignIn && access.method === 'LOGIN' ? <Link className="button" href="/driver/login">Sign in again</Link> : <button className="button" disabled={busy || offline} onClick={() => void reload()}>Check access again</button>}{access.method === 'LOGIN' && <Link className="button button-secondary" href="/driver/bookings">Back to trip updates</Link>}</div></section> : !context ? <p aria-live="polite">Loading booking…</p> : <>
             {context.trips.length > 1 && <div className="field"><label htmlFor="current-trip">Assignment to update</label><select className="select" id="current-trip" value={selected} onChange={e => { setSelected(e.target.value); setComposer(null); }}>{context.trips.map(t => <option key={t.id} value={t.id}>{t.pickupLocation} → {t.destination} · {formatDateTime(t.scheduledAt)} · {progressLabels[t.operationalStatus]}</option>)}</select></div>}
             {!trip ? <p>No currently authorised trips.</p> : <article className="card card-pad driver-current-trip">
-                <div className="driver-trip-heading"><h2>{trip.pickupLocation} → {trip.destination}</h2><span className="status">{progressLabels[trip.operationalStatus]}</span></div>
-                <p>{formatTripRange(trip.scheduledAt, trip.scheduledEndAt)}</p><p className="timeline-meta">{trip.vehicle.displayName} · {trip.vehicle.registrationNumber}</p>
+                <div className="driver-trip-heading"><h2>{trip.pickupLocation} → {trip.destination}</h2><span className="status status-neutral">{progressLabels[trip.operationalStatus]}</span></div>
+                <p className="driver-trip-meta"><FeedbackIcon name="clock"/><span className="driver-schedule">{formatTripRange(trip.scheduledAt, trip.scheduledEndAt)}</span></p>
+                <p className="driver-trip-meta"><FeedbackIcon name="vehicle"/><span>{trip.vehicle.displayName} · {trip.vehicle.registrationNumber}</span></p>
                 {reportingClosed ? <p className="alert">Reporting has closed. Ask your admin to extend access.</p> : <>
                     <p>{['COMPLETED', 'CANCELLED'].includes(trip.operationalStatus) ? 'This assignment is closed. You can still add notes and photos during the reporting period.' : 'Post updates for every journey and stop covered by this assignment. You can use the same update type again.'}</p>
                     <button className="button driver-primary-action" disabled={busy || completionPending} onClick={() => open('NOTE')}>Post update</button>
@@ -321,18 +323,18 @@ function Composer({ draft, startsAt, route, busy, onSave, onClose, initialFiles 
     const updateTypes = actionsFor(route?.operationalStatus || 'SCHEDULED').filter(type => type !== 'TRIP_COMPLETED');
     const title = finalAction ? eventLabels[eventType] : 'Post update';
     const noteField = <div className="field"><label htmlFor="event-note">{eventType === 'CORRECTION' ? 'Corrected note (optional)' : 'Note (optional)'}</label><textarea className="textarea" id="event-note" maxLength={4000} placeholder="e.g. Hotel to airport — passengers dropped off" value={note} onChange={e => setNote(e.target.value)}/></div>;
-    return <Modal onDismiss={onClose}><form className="dialog" role="dialog" aria-modal="true" aria-labelledby="composer-title" onSubmit={submit}><h2 id="composer-title" tabIndex={-1}>{title}</h2><p>{route?.pickupLocation} → {route?.destination}</p><p>{formatDateTime(draft.occurredAt)}</p>{!finalAction && <div className="field"><label htmlFor="update-type">What happened?</label><select className="select" id="update-type" value={eventType} onChange={e => setEventType(e.target.value as TimelineEventType)}>{updateTypes.map(type => <option key={type} value={type}>{eventLabels[type]}</option>)}</select></div>}{eventType === 'TRIP_COMPLETED' ? <div><p>This finishes all journeys covered by this assignment. Later journey updates will require an admin to reopen it. Other assignments in this booking stay separate.</p><label><input type="checkbox" required checked={confirmed} onChange={e => setConfirmed(e.target.checked)}/> All journeys for this assignment are finished</label></div> : !needsContent && <p>Record this update for the selected assignment. Add a note to describe the journey or stop.</p>}{eventType === 'CORRECTION' && <div className="field"><label htmlFor="correction-reason">Why are you correcting this update?</label><textarea className="textarea" id="correction-reason" maxLength={1000} required value={reason} onChange={e => setReason(e.target.value)}/></div>}{noteField}<div className="composer-details">
-    <div className="field">
+    return <Modal onDismiss={onClose}><form className="dialog update-composer" role="dialog" aria-modal="true" aria-labelledby="composer-title" onSubmit={submit}><header className="composer-header"><h2 id="composer-title" tabIndex={-1}>{title}</h2><p>{route?.pickupLocation} → {route?.destination}</p><p>{formatDateTime(draft.occurredAt)}</p></header>{!finalAction && <div className="field"><label htmlFor="update-type">What happened?</label><select className="select" id="update-type" value={eventType} onChange={e => setEventType(e.target.value as TimelineEventType)}>{updateTypes.map(type => <option key={type} value={type}>{eventLabels[type]}</option>)}</select></div>}{eventType === 'TRIP_COMPLETED' ? <div><p>This finishes all journeys covered by this assignment. Later journey updates will require an admin to reopen it. Other assignments in this booking stay separate.</p><label><input type="checkbox" required checked={confirmed} onChange={e => setConfirmed(e.target.checked)}/> All journeys for this assignment are finished</label></div> : !needsContent && <p>Record this update for the selected assignment. Add a note to describe the journey or stop.</p>}{eventType === 'CORRECTION' && <div className="field"><label htmlFor="correction-reason">Why are you correcting this update?</label><textarea className="textarea" id="correction-reason" maxLength={1000} required value={reason} onChange={e => setReason(e.target.value)}/></div>}{noteField}<div className="composer-details">
+    <div className="field composer-photo-field">
         <label htmlFor="event-photos">Photos (optional)</label>
         <p className="timeline-meta" id="photo-help">Up to 10 JPEG, PNG or WebP photos, 10 MB each. Photos upload when you save the update.</p>
         <div className="composer-photo-actions">
             <button type="button" className="button button-secondary" aria-describedby="photo-help"
                 disabled={busy || photoLimitReached} onClick={() => galleryInput.current?.click()}>
-                Choose photos
+                <FeedbackIcon name="gallery"/>Choose photos
             </button>
             <button type="button" className="button button-secondary" aria-describedby="photo-help"
                 disabled={busy || photoLimitReached} onClick={() => cameraInput.current?.click()}>
-                Take photo
+                <FeedbackIcon name="camera"/>Take photo
             </button>
         </div>
         <input ref={galleryInput} id="event-photos" type="file" multiple hidden

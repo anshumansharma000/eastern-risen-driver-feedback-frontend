@@ -1,15 +1,17 @@
 .driver-shell .driver-feedback-home .page-header {
   align-items: center;
-  gap: .65rem;
+  gap: .5rem;
   margin-bottom: .85rem;
 }
 
 .driver-shell .driver-feedback-home .page-header h1 {
-  font-size: clamp(2rem, 8.5vw, 3.4rem);
+  font-size: clamp(1.875rem, 8.5vw, 3.125rem);
 }
 
 .driver-feedback-home .driver-feedback-summary {
   margin-bottom: .85rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem;
 }
 
 .driver-feedback-home .stat {
@@ -25,6 +27,14 @@
 .driver-feedback-home .stat strong {
   margin: 0;
   font-size: 1.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.driver-feedback-home .stat span {
+  letter-spacing: .035em;
+  font-size: .7rem;
+  line-height: 1.35;
+  text-wrap: balance;
 }
 
 .driver-feedback-home .trip-card {
@@ -37,6 +47,17 @@
 
 .driver-feedback-home .trip-card-head > div {
   flex: 1 1 9rem;
+}
+
+.driver-feedback-home .trip-card-head h3 {
+  font-size: 1.65rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.driver-feedback-home .trip-card-head .eyebrow {
+  font-size: .7rem;
+  letter-spacing: .1em;
 }
 
 .driver-journey-preview {
@@ -53,7 +74,7 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: .55rem;
   align-items: stretch;
-  margin-top: .8rem;
+  margin-top: 1rem;
 }
 
 .driver-feedback-home .feedback-sharing-actions .button {
@@ -62,6 +83,14 @@
   padding: .65rem;
   font-size: .9rem;
   white-space: normal;
+}
+
+.driver-feedback-home .feedback-sharing-actions .button-secondary {
+  font-weight: 650;
+}
+
+.driver-feedback-home .whatsapp-button .whatsapp-logo {
+  fill: currentColor;
 }
 
 .driver-feedback-home .whatsapp-share {
@@ -78,6 +107,12 @@
   align-items: center;
   font-weight: 700;
   cursor: pointer;
+}
+
+.driver-feedback-home .feedback-collection-mode input[type="checkbox"] {
+  cursor: pointer;
+  border-radius: 5px;
+  outline-offset: 3px;
 }
 
 .driver-feedback-home .feedback-collection-mode .field-help {
@@ -118,5 +153,10 @@
 
   .driver-feedback-home .stat {
     padding: .55rem .6rem;
+  }
+
+  .driver-feedback-home .stat span {
+    font-size: .65rem;
+    letter-spacing: .015em;
   }
 }

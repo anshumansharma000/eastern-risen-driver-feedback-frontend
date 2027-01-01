@@ -13,6 +13,7 @@ import { formatTripRange } from "@/lib/status";
 import { passengerTokenFromSearch } from "@/lib/feedback-link";
 import { formatPhotoSize, omitPhotoForOffline, PHOTO_ACCEPT, photoErrorMessage, uploadPassengerPhoto, validatePhotoFile, type CompletedPhotoResponse } from "@/lib/photo-upload";
 import { ErrorAlert, FormErrorSummary } from "./ui";
+import { FeedbackIcon } from "./feedback-icon";
 import "./passenger-flow.css";
 import { useFeedbackMetrics } from "@/lib/ux-metrics";
 import { PhoneInput } from "./phone-input";
@@ -43,6 +44,18 @@ function answerLabel(question:PassengerQuestion, value:AnswerValue|undefined, co
   if (question.questionType === "YES_NO") return value ? label("yes") ?? copy.yes : label("no") ?? copy.no;
   if (typeof value === "string" && question.options.length) return label(value) ?? value;
   return String(value);
+}
+
+function ReviewAnswer({ question, value, copy }: { question: PassengerQuestion; value: AnswerValue | undefined; copy: Copy }) {
+  const min = question.scoreMin ?? 1;
+  const max = question.scoreMax ?? 5;
+  if (question.questionType !== "STAR_RATING" || typeof value !== "number" || value < min || value > max) {
+    return <strong>{answerLabel(question, value, copy)}</strong>;
+  }
+  return <strong className="review-rating">
+    <span aria-hidden="true">{"★".repeat(value - min + 1)}{"☆".repeat(max - value)}</span>
+    <span className="review-score">{answerLabel(question, value, copy)}</span>
+  </strong>;
 }
 
 function ratingLabel(copy:Copy, value:number, max:number) {
@@ -304,11 +317,11 @@ export function PassengerFlow(){
   </select>;
   const header=<header className="passenger-head">
     <FeedbackBrandingHeader branding={branding} copy={copy}/>
-    {stage==="loading" && <span className="secure-note">{copy.loading}</span>}
+    {stage==="loading" && <span className="secure-note" role="status">{copy.loading}</span>}
     {stage!=="loading" && stage!=="complete" && stage!=="problem" && <span className="secure-note">{copy.private}</span>}
     {languagePicker}
   </header>;
-  if(stage==="loading")return <main className="passenger-page" lang={language}><div className="passenger-shell" ref={screenRef}>{header}<div className="skeleton"/><div className="skeleton" style={{marginTop:"1rem"}}/></div></main>;
+  if(stage==="loading")return <main className="passenger-page" lang={language}><div className="passenger-shell" ref={screenRef}>{header}<div className="skeleton" aria-hidden="true"/><div className="skeleton" aria-hidden="true"/></div></main>;
   if(stage==="complete")return <main className="passenger-page" lang={language}><div className="passenger-shell" ref={screenRef}>{header}<section className="completion">
       {savedOnDevice ? <>
         <h1>{copy.saved}</h1>
@@ -325,8 +338,8 @@ export function PassengerFlow(){
     {stage==="details"&&context&&<><h1 className="passenger-title">{copy.journey}</h1>
     {questionnaire?.fallback&&<p className="passenger-copy">{copy.fallback}</p>}
     {context.allowMultipleSubmissions&&<p className="passenger-copy">{copy.group}</p>}{errorNotice}<details className="card trip-summary passenger-journey-details"><summary>{copy.journeyDetails} · {context.engagement.bookingReference}</summary><div className="trip-summary-grid"><span><small>{copy.booking}</small>{context.engagement.bookingReference}</span><span><small>{copy.driver}</small>{context.engagement.driver.displayName}</span><span><small>{copy.journeyGroup}</small>#{context.engagement.sequenceNumber}</span><span><small>{copy.trips}</small>{context.engagement.trips.length}</span></div><ol className="history-list">{[...context.engagement.trips].sort((a,b)=>a.scheduledAt.localeCompare(b.scheduledAt)).map(trip=><li key={trip.id}><strong>{trip.pickupLocation} → {trip.destination}</strong><small>{formatTripRange(trip.scheduledAt,trip.scheduledEndAt,context.completion.timezone,`${language}-IN`,copy.schedule)} · {trip.vehicle.displayName} · {trip.vehicle.registrationNumber}</small></li>)}</ol></details><section className="card passenger-card"><PhoneInput name="respondentPhone" label={copy.phone} copy={copy} value={details.phone} error={fieldErrors.phone && (language==="en" ? fieldErrors.phone : details.phone.trim() ? copy.phoneInvalid : copy.phoneMissing)} onValueChange={phone=>setDetails({...details,phone})}/>
-      {([['name',copy.name,'text'],['email',copy.email,'email']] as const).map(([key,label,type])=><div className="field" key={key}><label htmlFor={key}>{label}</label><input className="input" id={key} type={type} maxLength={key==="name"?200:320} autoComplete={key} value={String(details[key])} onChange={e=>setDetails({...details,[key]:e.target.value})} aria-invalid={!!fieldErrors[key]} aria-describedby={fieldErrors[key]?`${key}-error`:undefined}/>{fieldErrors[key]&&<small id={`${key}-error`} style={{color:"var(--danger)"}}>{language==="en" ? fieldErrors[key] : key==="name" ? copy.nameInvalid : copy.emailInvalid}</small>}</div>)}
-      <h2 className="section-title">{copy.privacy}</h2><div className="consent-box" tabIndex={0} role="region" aria-label={copy.notice}>{questionnaire?.notice}</div><label className="check-row"><input id="consent" type="checkbox" required aria-invalid={!!fieldErrors.consent} aria-describedby={fieldErrors.consent?"consent-error":undefined} checked={details.consent} onChange={e=>setDetails({...details,consent:e.target.checked})}/><span>{copy.consent}</span></label>{fieldErrors.consent&&<div className="alert" id="consent-error" role="alert">{language==="en" ? fieldErrors.consent : copy.consentMissing}</div>}</section><div className="passenger-actions"><span/><button className="button" disabled={startingQuestions} onClick={()=>void nextFromDetails()}>{startingQuestions?copy.opening:copy.continue}</button></div></>}
+      {([['name',copy.name,'text'],['email',copy.email,'email']] as const).map(([key,label,type])=><div className="field passenger-optional" key={key}><label htmlFor={key}>{label}</label><input className="input" id={key} type={type} maxLength={key==="name"?200:320} autoComplete={key} value={String(details[key])} onChange={e=>setDetails({...details,[key]:e.target.value})} aria-invalid={!!fieldErrors[key]} aria-describedby={fieldErrors[key]?`${key}-error`:undefined}/>{fieldErrors[key]&&<small id={`${key}-error`} style={{color:"var(--danger)"}}>{language==="en" ? fieldErrors[key] : key==="name" ? copy.nameInvalid : copy.emailInvalid}</small>}</div>)}
+      <h2 className="section-title passenger-privacy">{copy.privacy}</h2><div className="consent-box" tabIndex={0} role="region" aria-label={copy.notice}>{questionnaire?.notice}</div><label className="check-row"><input id="consent" type="checkbox" required aria-invalid={!!fieldErrors.consent} aria-describedby={fieldErrors.consent?"consent-error":undefined} checked={details.consent} onChange={e=>setDetails({...details,consent:e.target.checked})}/><span>{copy.consent}</span></label>{fieldErrors.consent&&<div className="alert" id="consent-error" role="alert">{language==="en" ? fieldErrors.consent : copy.consentMissing}</div>}</section><div className="passenger-actions"><span/><button className="button" disabled={startingQuestions} onClick={()=>void nextFromDetails()}>{startingQuestions?copy.opening:copy.continue}</button></div></>}
     {stage==="questions"&&questions[questionIndex]&&<>
       <p className="eyebrow">{questions[questionIndex].sectionTitle}</p>
       <section className="card passenger-card">
@@ -353,10 +366,10 @@ export function PassengerFlow(){
           <div className="review-list">
             {section.questions.map(q=><div className="review-row" key={q.id}>
               <small>{q.prompt}</small>
-              <strong>{answerLabel(q,answers[q.id],copy)}</strong>
+              <ReviewAnswer question={q} value={answers[q.id]} copy={copy}/>
               {!retryLocked&&<button className="button button-plain" aria-label={`${copy.edit} ${q.prompt}`}
                 ref={questions[questionIndex]?.id===q.id ? editButton : undefined}
-                onClick={()=>editAnswer(questions.findIndex(question=>question.id===q.id))}>{copy.edit}</button>}
+                onClick={()=>editAnswer(questions.findIndex(question=>question.id===q.id))}><FeedbackIcon name="edit"/>{copy.edit}</button>}
             </div>)}
           </div>
         </section>)}
@@ -365,7 +378,7 @@ export function PassengerFlow(){
         <summary>{photo.kind==="ready"?copy.ready:copy.addPhoto}</summary>
         <div className="photo-card">
           <p className="passenger-copy">{copy.photoHint}</p>
-      <div className="photo-input-actions"><label className="button" htmlFor="camera-photo">{copy.takePhoto}<input className="sr-only" id="camera-photo" type="file" accept={PHOTO_ACCEPT} capture="environment" onChange={choosePhoto}/></label><label className="button button-secondary" htmlFor="library-photo">{copy.library}<input ref={libraryInput} className="sr-only" id="library-photo" type="file" accept={PHOTO_ACCEPT} onChange={choosePhoto}/></label></div>
+      <div className="photo-input-actions"><label className="button button-secondary" htmlFor="camera-photo"><FeedbackIcon name="camera"/>{copy.takePhoto}<input className="sr-only" id="camera-photo" type="file" accept={PHOTO_ACCEPT} capture="environment" onChange={choosePhoto}/></label><label className="button button-secondary" htmlFor="library-photo"><FeedbackIcon name="gallery"/>{copy.library}<input ref={libraryInput} className="sr-only" id="library-photo" type="file" accept={PHOTO_ACCEPT} onChange={choosePhoto}/></label></div>
       {previewUrl&&<figure className="photo-preview"><img src={previewUrl} alt={copy.preview}/><figcaption>{"file" in photo&&photo.file?<><strong>{photo.file.name||copy.selected}</strong><span>{formatPhotoSize(photo.file.size)}</span></>:<span>{copy.selected}</span>}</figcaption></figure>}
       {photo.kind==="empty"&&<p className="photo-help">{copy.format}</p>}
       {photo.kind==="selected"&&<div className="photo-status" role="status">{copy.selectedHint}</div>}

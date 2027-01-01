@@ -3,8 +3,9 @@
 }
 
 .passenger-shell .passenger-title {
-  font-size: clamp(2.15rem, 7.5vw, 4rem);
-  line-height: 1.08;
+  font-size: clamp(1.875rem, 8.75vw, 3.25rem);
+  line-height: 1.12;
+  letter-spacing: -.03em;
 }
 
 .passenger-shell .passenger-copy {
@@ -21,6 +22,27 @@
 
 .passenger-shell .passenger-journey-details {
   padding-block: .3rem;
+  margin-top: 1.25rem;
+  box-shadow: none;
+  background: transparent;
+}
+
+.passenger-shell .passenger-journey-details > summary {
+  font-weight: 650;
+}
+
+.passenger-optional label {
+  color: var(--muted-foreground);
+  font-weight: 600;
+}
+
+.passenger-privacy {
+  border-top: 1px solid var(--border);
+  padding-top: 1.25rem;
+}
+
+.passenger-shell .phone-input-row {
+  grid-template-columns: minmax(0, 6.5rem) minmax(0, 1fr);
 }
 
 .passenger-shell .review-sections .passenger-card {
@@ -36,6 +58,29 @@
 .review-row strong {
   grid-column: 1;
   white-space: pre-wrap;
+}
+
+.review-rating {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+  align-items: baseline;
+}
+
+.review-rating [aria-hidden="true"] {
+  color: var(--primary);
+  letter-spacing: .06em;
+  overflow-wrap: anywhere;
+}
+
+.review-row .button-plain {
+  text-decoration: none;
+  font-weight: 650;
+  gap: .35rem;
+}
+
+.review-photo .photo-help {
+  font-size: .8125rem;
 }
 
 .review-row .button {
@@ -100,7 +145,20 @@
 }
 
 .passenger-shell .rating button {
-  color: var(--muted-foreground);
+  color: #877a70;
+  font-size: 1.85rem;
+}
+
+.passenger-shell .rating button[data-highlighted="true"],
+.passenger-shell .rating button:hover {
+  color: var(--primary);
+  background: #fff1e7;
+}
+
+.passenger-shell .question h2 [aria-label] {
+  font-size: .7em;
+  vertical-align: top;
+  color: var(--primary);
 }
 
 .passenger-shell .rating-caption {
@@ -140,11 +198,11 @@
 }
 
 .passenger-shell .question {
-  gap: 1.35rem;
+  gap: .875rem;
 }
 
 .passenger-shell .question legend {
-  padding-bottom: .1rem;
+  padding-bottom: .875rem;
 }
 
 .passenger-shell .passenger-head {
@@ -152,9 +210,69 @@
   flex-wrap: wrap;
 }
 
+.passenger-shell .secure-note[role="status"] {
+  display: block;
+  flex: 1 0 100%;
+  order: 1;
+  margin-bottom: .75rem;
+}
+
+.passenger-shell .skeleton + .skeleton {
+  margin-top: 1rem;
+}
+
+.passenger-shell .completion {
+  min-height: calc(100dvh - 110px);
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  padding-block: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.passenger-shell .completion h1 {
+  font-size: clamp(2rem, 8vw, 3.5rem);
+  line-height: 1.15;
+  text-wrap: balance;
+  margin-bottom: 1rem;
+}
+
+.passenger-shell .completion-mark {
+  width: 76px;
+  height: 76px;
+  font-size: 2.25rem;
+  margin-bottom: 1.25rem;
+}
+
+.passenger-shell .completion p {
+  margin-block: .5rem 1.25rem;
+}
+
+.passenger-shell .completion .button {
+  max-width: 100%;
+  text-align: center;
+  white-space: normal;
+}
+
+.passenger-shell :is(.photo-input-actions, .photo-controls, .passenger-actions) .button {
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.passenger-shell:lang(hi) .eyebrow,
+.passenger-shell:lang(mr) .eyebrow,
+.passenger-shell:lang(gu) .eyebrow,
+.passenger-shell:lang(hi) .progress-label,
+.passenger-shell:lang(mr) .progress-label,
+.passenger-shell:lang(gu) .progress-label {
+  letter-spacing: normal;
+  line-height: 1.5;
+}
+
 .passenger-shell .feedback-language {
   width: auto;
-  min-width: 8rem;
+  min-width: 7rem;
+  padding-block: .5rem;
+  font-size: .9rem;
   min-height: 44px;
   margin-inline-start: auto;
 }
@@ -167,7 +285,9 @@
 }
 
 .passenger-shell .passenger-actions {
+  border-top: 1px solid var(--border);
   flex-wrap: wrap;
+  padding-top: .8rem;
 }
 
 .passenger-shell .progress-label {
