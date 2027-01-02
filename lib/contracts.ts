@@ -104,7 +104,7 @@ export interface AdminQuestion { translations?: FeedbackTranslations; id:string;
 export interface QuestionnaireVersion extends QuestionnaireVersionSummary { questionnaireName:string; questions:AdminQuestion[] }
 export interface Trip {
   id: string; engagementId:string|null; booking: { id:string; bookingReference:string; passengerName:string }; pickupLocation: string; destination: string; scheduledAt: string; scheduledEndAt: string;
-  vehicle: VehicleSummary; driver: DriverSummary; creationSource: TripCreationSource; status: TripStatus;
+  vehicle: VehicleSummary; driver: DriverSummary; creationSource: TripCreationSource; status: TripStatus; engagementStatus?: EngagementStatus | null; operationalStatus?: import('./timeline-types').OperationalStatus;
   feedbackPurposes: QuestionnairePurpose[];
   startedFeedbackAt: string | null; createdAt: string; updatedAt: string; archivedAt: string | null;
 }
@@ -115,7 +115,7 @@ export interface DriverEngagement {
   createdAt:string; updatedAt:string; archivedAt:string|null;
 }
 export interface Booking {
-  id:string; bookingReference:string; tourName:string|null; fileNumber:string|null; passengerName:string; passengerPhone:E164Phone|null; startsAt:string; endsAt:string; status:BookingStatus;
+  id:string; bookingReference:string; tourName:string|null; fileNumber:string|null; passengerName:string; passengerPhone:E164Phone|null; startsAt:string; endsAt:string; status:BookingStatus; operationalStatus?: BookingStatus | 'SCHEDULED' | 'IN_PROGRESS'; manualStatus?:boolean;
   notes:string|null; tripCount:number; createdAt:string; updatedAt:string; archivedAt:string|null;
 }
 export interface FeedbackBranding { title: string | null; logo: string | null }

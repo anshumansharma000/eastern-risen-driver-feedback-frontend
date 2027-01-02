@@ -6,7 +6,7 @@ const browser=await chromium.launch({headless:true,...(process.env.TIMELINE_BROW
 const base=process.env.TIMELINE_PREVIEW_URL||'http://localhost:3000';
 const current=()=>new Date().toISOString();
 async function until(check){const end=Date.now()+15000;while(!check()){if(Date.now()>end)throw new Error('Fixture condition timed out');await new Promise(resolve=>setTimeout(resolve,25))}}
-const ctx={booking:{id:'booking',bookingReference:'TEST-BOOKING',passengerName:'Fixture Passenger',startsAt:new Date(Date.now()-3600000).toISOString(),endsAt:new Date(Date.now()+3600000).toISOString(),status:'ACTIVE'},driverId:'linked-driver',accessMethod:'LINK',expiresAt:new Date(Date.now()+3600000).toISOString(),reportingClosesAt:new Date(Date.now()+86400000).toISOString(),trips:[{id:'trip',assignmentVersion:3,pickupLocation:'Station',destination:'Hotel',scheduledAt:current(),scheduledEndAt:current(),vehicle:{registrationNumber:'FIXTURE',displayName:'Test Car'},operationalStatus:'SCHEDULED',startedAt:null,completedAt:null}]};
+const ctx={booking:{id:'booking',bookingReference:'TEST-BOOKING',passengerName:'Fixture Passenger',startsAt:new Date(Date.now()-3600000).toISOString(),endsAt:new Date(Date.now()+3600000).toISOString(),status:'ACTIVE'},driverId:'linked-driver',accessMethod:'LINK',expiresAt:new Date(Date.now()+3600000).toISOString(),reportingClosesAt:new Date(Date.now()+86400000).toISOString(),trips:[{id:'trip',assignmentVersion:3,pickupLocation:'Station',destination:'Hotel',scheduledAt:current(),scheduledEndAt:current(),vehicle:{registrationNumber:'FIXTURE',displayName:'Test Car'},operationalStatus:'SCHEDULED',reportedStatus:null,startedAt:null,completedAt:null}]};
 const session=await browser.newContext({viewport:{width:390,height:844}});
 const calls=[],events=[],receipts=new Map();let uncertain=false,deny=false;
 const page=await session.newPage();
@@ -45,7 +45,7 @@ await session.route('**/api/v1/**',async route=>{
  if(path.endsWith('/events')&&method==='POST'){
   const body=request.postDataJSON();const replayed=receipts.has(body.clientEventId);const receipt=receipts.get(body.clientEventId)||{id:`receipt-${receipts.size}`,receivedAt:current(),replayed:false};
   if(!replayed){receipts.set(body.clientEventId,receipt);events.push({...body,id:receipt.id,bookingId:'booking',driverId:'linked-driver',driverNameSnapshot:'Linked Driver',actorAccountId:null,linkId:'fixture',note:body.note||null,location:body.location||null,receivedAt:receipt.receivedAt,backdated:false,accessMethod:'LINK',photos:(body.photoIds||[]).map(id=>({id})),correctsEventId:body.correctsEventId||null,correctionReason:body.correctionReason||null});}
-  if(body.type==='TRIP_COMPLETED'){const trip=ctx.trips.find(t=>t.id===body.tripId);trip.operationalStatus='COMPLETED';trip.completedAt=body.occurredAt;}
+  if(body.type==='TRIP_COMPLETED'){const trip=ctx.trips.find(t=>t.id===body.tripId);trip.reportedStatus='COMPLETED';trip.completedAt=body.occurredAt;}
   if(uncertain){uncertain=false;return route.abort('timedout')}
   return respond({...receipt,replayed},replayed?200:201);
  }
@@ -124,8 +124,8 @@ try{
  await page.getByRole('button',{name:'Retry this update',exact:true}).click();
  await page.getByRole('region',{name:'Saved updates',exact:true}).waitFor({state:'detached'});
  assert.equal(events.find(e=>e.note==='Offline device entry').submissionMode,'OFFLINE_SYNC');
- await page.getByText('Finish assignment',{exact:true}).click();
- await page.getByRole('button',{name:'Finish all assigned journeys',exact:true}).click();
+ await page.getByText('Report completion',{exact:true}).click();
+ await page.getByRole('button',{name:'Report assignment completion',exact:true}).click();
  assert.equal(await page.getByRole('dialog').getByText('Station → Hotel',{exact:true}).count(),1);
  await page.keyboard.press('Escape');assert.equal(await page.getByRole('dialog').count(),0);
  // Repeat whole journey cycles under the same stored trip.
@@ -144,15 +144,16 @@ try{
  ctx.trips.push({...ctx.trips[0],id:'second-trip',destination:'Airport',operationalStatus:'SCHEDULED'});
  await page.getByRole('button',{name:'Reload booking',exact:true}).click();
  await page.getByLabel('Assignment to update',{exact:true}).waitFor();
- await page.getByRole('button',{name:'Finish all assigned journeys',exact:true}).click();
- assert.equal(await page.getByRole('button',{name:'Finish assignment',exact:true}).isDisabled(),true);
+ await page.getByRole('button',{name:'Report assignment completion',exact:true}).click();
+ assert.equal(await page.getByRole('button',{name:'Report completion',exact:true}).isDisabled(),true);
  assert.equal(await page.getByLabel('What happened?',{exact:true}).count(),0);
  await page.getByRole('checkbox',{name:'All journeys for this assignment are finished'}).check();
- await page.getByRole('button',{name:'Finish assignment',exact:true}).click();
+ await page.getByRole('button',{name:'Report completion',exact:true}).click();
  await page.getByText('Update sent.',{exact:true}).waitFor();
  await page.waitForFunction(()=>{const button=[...document.querySelectorAll('button')].find(b=>b.textContent==='Post update');return button&&!button.disabled});
  assert.equal(events.filter(e=>e.type==='TRIP_COMPLETED').length,1);
- assert.equal(ctx.trips[0].operationalStatus,'COMPLETED');
+ assert.equal(ctx.trips[0].operationalStatus,'SCHEDULED');
+ assert.equal(ctx.trips[0].reportedStatus,'COMPLETED');
  assert.equal(ctx.trips[1].operationalStatus,'SCHEDULED');
  await page.getByLabel('Assignment to update',{exact:true}).selectOption('second-trip');
  await page.getByRole('button',{name:'Post update',exact:true}).click();
@@ -257,12 +258,12 @@ try{
  assert.equal(adminCalls.filter(c=>c.method==='POST'&&c.path.endsWith('/link')).length,1);
  await adminPage.getByRole('alertdialog').getByRole('button',{name:'Regenerate link',exact:true}).click();
  await adminPage.waitForFunction(()=>document.body.textContent.includes('Access is ready'));
- await adminPage.getByRole('button',{name:'Correct / reopen progress',exact:true}).click();
+ await adminPage.getByRole('button',{name:'Change trip status',exact:true}).click();
  assert.equal(await adminPage.getByRole('button',{name:'Confirm progress change',exact:true}).isDisabled(),true);
  await adminPage.getByLabel('Required reason',{exact:true}).fill('Fixture: reopen after assignment change');
- await adminPage.getByRole('checkbox').check();
+ await adminPage.getByLabel('Requested progress').selectOption('SCHEDULED');
  await adminPage.getByRole('button',{name:'Confirm progress change',exact:true}).click();
- await adminPage.getByText('Progress updated. Refresh the driver’s booking link so they receive current trip access.',{exact:true}).waitFor();
+ await adminPage.getByText('Trip status updated.',{exact:true}).waitFor();
  const patch=adminCalls.find(c=>c.method==='PATCH');assert.deepEqual(JSON.parse(patch.body),{status:'SCHEDULED',reason:'Fixture: reopen after assignment change'});
  await adminPage.getByRole('button',{name:'Revoke',exact:true}).click();
  await adminPage.getByRole('alertdialog').getByRole('button',{name:'Revoke link',exact:true}).click();
@@ -329,14 +330,18 @@ try{
    assert.ok(await moreActions.evaluate(trigger=>document.activeElement===trigger));
   }
  }
- await adminPage.getByRole('button',{name:'Mark completed',exact:true}).click();
+ await adminPage.getByLabel('Change booking status',{exact:true}).selectOption('COMPLETED');
  assert.equal(adminCalls.some(c=>c.method==='PATCH'&&c.path==='/api/v1/admin/bookings/booking'),false);
  await adminPage.getByRole('alertdialog').getByRole('button',{name:'Cancel',exact:true}).click();
+ await moreActions.click();
+ await adminPage.getByLabel('Change booking status',{exact:true}).selectOption('AUTO');
+ await adminPage.getByRole('alertdialog').getByRole('button',{name:'Change status',exact:true}).click();
+ await until(()=>adminCalls.some(c=>c.method==='PATCH'&&c.path==='/api/v1/admin/bookings/booking'&&JSON.parse(c.body).status==='AUTO'));
  await adminPage.goto(base+'/admin');
  await adminPage.getByRole('region',{name:'Booking progress summary',exact:true}).getByText('TEST-1',{exact:true}).waitFor();
  const snapshot=adminPage.getByRole('region',{name:'Booking progress summary',exact:true});
  assert.equal(await snapshot.locator('article').count(),5);
- assert.equal(await snapshot.getByRole('button',{name:'Correct / reopen progress',exact:true}).count(),0);
+ assert.equal(await snapshot.getByRole('button',{name:'Change trip status',exact:true}).count(),0);
  await snapshot.getByRole('button',{name:'Next',exact:true}).click();
  await snapshot.getByText('TEST-6',{exact:true}).waitFor();
  assert.equal(await snapshot.locator('article').count(),1);
@@ -358,7 +363,7 @@ try{
  assert.equal(await adminPage.getByRole('tab',{name:'Trip updates',exact:true}).getAttribute('aria-selected'),'true');
  await adminSession.close();
  console.log('PASS: admin booking integration, unknown progress, no automatic link issuance, explicit link issue/regeneration/revocation, reason/confirmation and operational refresh.');
- const loginSession=await browser.newContext({viewport:{width:390,height:844}}),loginPage=await loginSession.newPage();let loginPosts=0;let loginContext={...ctx,driverId:'login-driver',accessMethod:'LOGIN',trips:[{...ctx.trips[0],operationalStatus:'SCHEDULED',startedAt:null,completedAt:null}]};let lastLoginBody;const loginEvents=[];
+ const loginSession=await browser.newContext({viewport:{width:390,height:844}}),loginPage=await loginSession.newPage();let loginPosts=0;let loginContext={...ctx,driverId:'login-driver',accessMethod:'LOGIN',trips:[{...ctx.trips[0],operationalStatus:'SCHEDULED',reportedStatus:null,startedAt:null,completedAt:null}]};let lastLoginBody;const loginEvents=[];
  loginPage.on('pageerror',e=>{throw e});
  await loginSession.route('**/api/v1/**',route=>{
   const request=route.request(),path=new URL(request.url()).pathname;
@@ -367,7 +372,7 @@ try{
   assert.equal(path.startsWith('/api/v1/driver/timeline/'),true);assert.equal(request.headers().authorization,undefined);
   if(path.endsWith('/context'))return respond(loginContext);
   if(path.endsWith('/events')&&request.method()==='GET'){const p=Number(new URL(request.url()).searchParams.get('page'));return route.fulfill({contentType:'application/json',body:JSON.stringify({data:loginEvents.slice((p-1)*25,p*25),pagination:{page:p,pageSize:25,total:loginEvents.length}})});}
-  if(path.endsWith('/events')){loginPosts++;lastLoginBody=request.postDataJSON();const id=`login-receipt-${loginPosts}`;loginEvents.push({...lastLoginBody,id,driverNameSnapshot:'Login Driver',receivedAt:current(),photos:[],note:lastLoginBody.note||null,location:null});const t=loginContext.trips.find(t=>t.id===lastLoginBody.tripId);if(['TRIP_STARTED','PASSENGER_PICKED_UP'].includes(lastLoginBody.type)){t.operationalStatus='IN_PROGRESS';t.startedAt||=lastLoginBody.occurredAt;}if(lastLoginBody.type==='TRIP_COMPLETED'){t.operationalStatus='COMPLETED';t.completedAt=lastLoginBody.occurredAt;}return respond({id,receivedAt:current(),replayed:false})}
+  if(path.endsWith('/events')){loginPosts++;lastLoginBody=request.postDataJSON();const id=`login-receipt-${loginPosts}`;loginEvents.push({...lastLoginBody,id,driverNameSnapshot:'Login Driver',receivedAt:current(),photos:[],note:lastLoginBody.note||null,location:null});const t=loginContext.trips.find(t=>t.id===lastLoginBody.tripId);if(['TRIP_STARTED','PASSENGER_PICKED_UP'].includes(lastLoginBody.type)){t.reportedStatus='IN_PROGRESS';t.startedAt||=lastLoginBody.occurredAt;}if(lastLoginBody.type==='TRIP_COMPLETED'){t.reportedStatus='COMPLETED';t.completedAt=lastLoginBody.occurredAt;}return respond({id,receivedAt:current(),replayed:false})}
   throw new Error('Unexpected login API: '+path);
  });
  await loginPage.goto(base+'/driver/bookings/detail?bookingId=booking');await loginPage.getByRole('heading',{name:'TEST-BOOKING',exact:true}).waitFor();assert.equal(loginPosts,0);
@@ -392,20 +397,20 @@ try{
  }
  assert.equal(loginPosts,6);
  const beforeMulti=loginPosts;
- loginContext={...loginContext,trips:[{...loginContext.trips[0],operationalStatus:'COMPLETED',completedAt:current()}, {...loginContext.trips[0],id:'active-trip',pickupLocation:'Airport',operationalStatus:'IN_PROGRESS',startedAt:current()}]};
+ loginContext={...loginContext,trips:[{...loginContext.trips[0],operationalStatus:'COMPLETED',reportedStatus:'COMPLETED',completedAt:current()}, {...loginContext.trips[0],id:'active-trip',pickupLocation:'Airport',operationalStatus:'IN_PROGRESS',startedAt:current()}]};
  await loginPage.reload();await loginPage.getByLabel('Assignment to update',{exact:true}).waitFor();
  assert.equal(await loginPage.getByLabel('Assignment to update',{exact:true}).inputValue(),'active-trip');
  await ready();
- await loginPage.getByText('Finish assignment',{exact:true}).click();
- await loginPage.getByRole('button',{name:'Finish all assigned journeys',exact:true}).click();
+ await loginPage.getByText('Report completion',{exact:true}).click();
+ await loginPage.getByRole('button',{name:'Report assignment completion',exact:true}).click();
  assert.equal(loginPosts,beforeMulti);
  await loginPage.getByRole('dialog').getByText('Airport → Hotel',{exact:true}).waitFor();
  await loginPage.waitForFunction(()=>document.activeElement?.id==='composer-title');
- assert.equal(await loginPage.getByRole('button',{name:'Finish assignment',exact:true}).isDisabled(),true);
+ assert.equal(await loginPage.getByRole('button',{name:'Report completion',exact:true}).isDisabled(),true);
  await loginPage.getByRole('checkbox',{name:'All journeys for this assignment are finished'}).check();
- await loginPage.getByRole('button',{name:'Finish assignment',exact:true}).focus();await loginPage.keyboard.press('Tab');
+ await loginPage.getByRole('button',{name:'Report completion',exact:true}).focus();await loginPage.keyboard.press('Tab');
  assert.equal(await loginPage.getByRole('checkbox').evaluate(el=>el===document.activeElement),true);
- await loginPage.getByRole('button',{name:'Finish assignment',exact:true}).click();
+ await loginPage.getByRole('button',{name:'Report completion',exact:true}).click();
  await until(()=>loginPosts===beforeMulti+1);await ready();
  assert.equal(lastLoginBody.tripId,'active-trip');assert.equal(lastLoginBody.type,'TRIP_COMPLETED');assert.equal(lastLoginBody.note,undefined);
  await loginPage.getByLabel('Assignment to update',{exact:true}).selectOption('trip');

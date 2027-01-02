@@ -63,7 +63,7 @@ export function AdminOperationalOverview({bookingId,active=true,compact=false,en
       <div><p className="eyebrow">Booking operations</p><h2 className="section-title">{compact?"Booking progress":"Trip progress"}</h2></div>
       <button className="button button-secondary" disabled={busy} onClick={()=>void load()}><FeedbackIcon name="refresh"/>{busy&&updated?"Refreshing…":"Refresh progress"}</button>
     </div>
-    <p className="timeline-meta">{compact?"Open a booking to review its timeline and manage driver access.":"Review progress for each trip. Booking closure remains a separate action."}</p>
+    <p className="timeline-meta">{compact?"Open a booking to review its timeline and manage driver access.":"Trips complete 30 minutes after their scheduled end. Manual overrides stay in effect until you resume automatic updates."}</p>
     {message&&<p className="alert timeline-success" role="status">{message}</p>}
     {error&&<p className="alert" role="alert">{error}{rows.length>0&&" Previously loaded progress is shown below."}</p>}
     {busy&&!updated&&<p role="status">Loading trip progress…</p>}
@@ -71,7 +71,7 @@ export function AdminOperationalOverview({bookingId,active=true,compact=false,en
     {compact?<div className="card progress-rows" aria-busy={busy}>
       {rows.map(row=><article className="progress-row" key={row.tripId}>
         <div><Link className="text-link" href={timelineHref(row.bookingId)}>{row.bookingReference}</Link><strong>{row.pickupLocation} → {row.destination}</strong><small>{row.driverName} · {formatDateTime(row.scheduledAt)}</small></div>
-        <div className="progress-row-state"><ProgressBadge status={row.operationalStatus}/>{row.readyToClose&&<small>Ready to close</small>}</div>
+        <div className="progress-row-state"><ProgressBadge status={row.operationalStatus}/>{row.manualStatus&&<small>Manual</small>}</div>
         <div className="progress-row-update">{row.latestUpdate?<><span>{historyLabels[row.latestUpdate.type]}</span><small>Received {formatDateTime(row.latestUpdate.receivedAt)}</small></>:<span>No updates received</span>}</div>
         <Link className="text-link progress-row-open" href={timelineHref(row.bookingId)} aria-label={`Open timeline for ${row.bookingReference}: ${row.pickupLocation} to ${row.destination}`}>Timeline →</Link>
       </article>)}
@@ -81,14 +81,14 @@ export function AdminOperationalOverview({bookingId,active=true,compact=false,en
         <p className="timeline-meta">Scheduled · {formatTripRange(row.scheduledAt,row.scheduledEndAt)}</p>
         <dl className="progress-times"><div><dt>Actual start</dt><dd>{row.startedAt?formatDateTime(row.startedAt):"Not recorded"}</dd></div><div><dt>Actual completion</dt><dd>{row.completedAt?formatDateTime(row.completedAt):"Not recorded"}</dd></div></dl>
         <p className="progress-latest">{row.latestUpdate?<><strong>Latest received · {historyLabels[row.latestUpdate.type]}</strong><span>{row.latestUpdate.driverName} · occurred {formatDateTime(row.latestUpdate.occurredAt)}</span><small>Received {formatDateTime(row.latestUpdate.receivedAt)}</small></>:"No updates received."}</p>
-        {row.readyToClose&&<p className="status status-success">All active trips completed/cancelled—ready to close</p>}
-        {active&&row.bookingStatus==="ACTIVE"&&<div className="timeline-actions"><button className="button button-secondary" onClick={()=>setOverride(row)}>Correct / reopen progress</button></div>}
+        {row.manualStatus&&<small>Manual override</small>}
+        {active&&row.bookingStatus!=="ARCHIVED"&&<div className="timeline-actions"><button className="button button-secondary" onClick={()=>setOverride(row)}>Change trip status</button></div>}
       </article>)}
     </div>}
     <footer className="progress-footer"><small className="timeline-meta">{updated?`Updated ${formatDateTime(updated)}`:""}{total>0&&` · Showing ${(page-1)*pageSize+1}–${(page-1)*pageSize+rows.length} of ${total} trips`}</small>
       {total>pageSize&&<div className="pagination-actions"><button className="button button-secondary" disabled={page===1||busy} onClick={()=>setPage(p=>p-1)}>Previous</button><span>Page {page}</span><button className="button button-secondary" disabled={page*pageSize>=total||busy} onClick={()=>setPage(p=>p+1)}>Next</button></div>}
     </footer>
-    {override&&<ProgressOverride row={override} onClose={()=>setOverride(null)} onSaved={()=>{setOverride(null);setMessage("Progress updated. Refresh the driver’s booking link so they receive current trip access.");void load()}}/>}
+    {override&&<ProgressOverride row={override} onClose={()=>setOverride(null)} onSaved={()=>{setOverride(null);setMessage("Trip status updated.");void load()}}/>}
   </section>;
 }
 
@@ -101,10 +101,10 @@ export function AdminBookingTimeline({booking,enabled=true}:{booking:BookingDeta
   const routes=Object.fromEntries(booking.engagements.flatMap(e=>e.trips.map(t=>[t.id,`${t.pickupLocation} → ${t.destination}`])));
   const history = useDriverInvitations(booking.id, enabled && direct && drivers.length > 0);
   return <section className="booking-updates">
-    <AdminOperationalOverview bookingId={booking.id} active={booking.status==="ACTIVE"} enabled={enabled}/>
+    <AdminOperationalOverview bookingId={booking.id} active={booking.status!=="ARCHIVED"} enabled={enabled}/>
     <div className="booking-updates-grid">
       <TimelineFeed key={booking.id} load={events} photo={adminTimeline.photo} refreshKey={refreshKey} routes={routes} active={enabled}/>
-      <aside className="driver-access-section" aria-label="Driver booking access"><p className="eyebrow">Driver access</p><h2 className="section-title">Driver booking links</h2><p className="timeline-meta">Share access to this booking’s assigned trips. Refresh links after an assignment changes or a trip is reopened. If a driver’s number changes, regenerate the link before sharing.</p>
+      <aside className="driver-access-section" aria-label="Driver booking access"><p className="eyebrow">Driver access</p><h2 className="section-title">Driver booking links</h2><p className="timeline-meta">Share access to this booking’s assigned trips. Refresh links after an assignment changes. If a driver’s number changes, regenerate the link before sharing.</p>
         {!drivers.length&&<p>No currently assigned drivers.</p>}
         {direct && drivers.length > 0 && <p className="timeline-meta">
           {history.unavailable && "Delivery history unavailable. "}
@@ -305,8 +305,8 @@ function ProgressOverride({ row, onClose, onSaved }: {
     onClose: () => void;
     onSaved: () => void;
 }) {
-    const [status, setStatus] = useState<Exclude<OperationalStatus, 'UNKNOWN'>>('SCHEDULED'), [reason, setReason] = useState(''), [confirmed, setConfirmed] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('');
-    async function submit(e: FormEvent) { e.preventDefault(); if (busy || !reason.trim() || !confirmed)
+    const [status, setStatus] = useState<Exclude<OperationalStatus, 'UNKNOWN'> | 'AUTO'>('AUTO'), [reason, setReason] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('');
+    async function submit(e: FormEvent) { e.preventDefault(); if (busy || !reason.trim())
         return; setBusy(true); try {
         await adminTimeline.progress(row.tripId, status, reason.trim());
         invalidateTripMutationData([row.bookingId]);
@@ -318,5 +318,5 @@ function ProgressOverride({ row, onClose, onSaved }: {
     finally {
         setBusy(false);
     } }
-    return <Modal onDismiss={() => !busy && onClose()}><form className="dialog" role="dialog" aria-modal="true" aria-labelledby="override-title" onSubmit={submit}><h2 id="override-title">Correct / reopen trip progress</h2><p>{row.bookingReference} · {row.pickupLocation} → {row.destination}</p><p>Current progress: {progressLabels[row.operationalStatus]}</p><div className="field"><label htmlFor="requested-progress">Requested progress</label><select className="select" id="requested-progress" value={status} onChange={e => setStatus(e.target.value as typeof status)}>{(['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'] as const).map(s => <option key={s} value={s}>{progressLabels[s]}</option>)}</select></div><div className="field"><label htmlFor="progress-reason">Required reason</label><textarea className="textarea" id="progress-reason" maxLength={1000} required value={reason} onChange={e => setReason(e.target.value)}/></div><label className="check-row"><input type="checkbox" required checked={confirmed} onChange={e => setConfirmed(e.target.checked)}/><span>I understand this starts a new operational cycle, resets actual timing and invalidates old queued assignments and link grants. Recorded history is preserved.</span></label><p>Refresh the driver’s booking link after saving. The reason is stored in backend audit history.</p>{error && <p className="alert" role="alert">{error}</p>}<div className="dialog-actions"><button type="button" className="button button-secondary" onClick={onClose} disabled={busy}>Cancel</button><button className="button" disabled={busy || !reason.trim() || !confirmed}>{busy ? 'Updating…' : 'Confirm progress change'}</button></div></form></Modal>;
+    return <Modal onDismiss={() => !busy && onClose()}><form className="dialog" role="dialog" aria-modal="true" aria-labelledby="override-title" onSubmit={submit}><h2 id="override-title">Change trip status</h2><p>{row.bookingReference} · {row.pickupLocation} → {row.destination}</p><p>Current progress: {progressLabels[row.operationalStatus]}</p><div className="field"><label htmlFor="requested-progress">Requested progress</label><select className="select" id="requested-progress" value={status} onChange={e => setStatus(e.target.value as typeof status)}><option value="AUTO">Automatic (follow schedule)</option>{(['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'] as const).map(s => <option key={s} value={s}>{progressLabels[s]}</option>)}</select></div><div className="field"><label htmlFor="progress-reason">Required reason</label><textarea className="textarea" id="progress-reason" maxLength={1000} required value={reason} onChange={e => setReason(e.target.value)}/></div><p>Manual changes take priority over the schedule. Driver reports and actual times are preserved.</p>{error && <p className="alert" role="alert">{error}</p>}<div className="dialog-actions"><button type="button" className="button button-secondary" onClick={onClose} disabled={busy}>Cancel</button><button className="button" disabled={busy || !reason.trim()}>{busy ? 'Updating…' : 'Confirm progress change'}</button></div></form></Modal>;
 }

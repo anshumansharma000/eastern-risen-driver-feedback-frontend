@@ -136,7 +136,7 @@ export function DriverForm({ dialog, vendors, source, setSource, busy, error, ph
     <fieldset className="settings-group"><legend>Assignment settings</legend>
       <label className="check-row"><input type="checkbox" name="assignmentEnabled" defaultChecked={driver?.assignmentEnabled ?? true} /><span><strong>Available for trip assignment</strong><small>Administrators can select this driver for new trips.</small></span></label>
       <div className="grid-2"><Field name="shiftStartTime" label="Shift starts (optional)" type="time" required={false} defaultValue={driver?.shiftStartTime || ""} /><Field name="shiftEndTime" label="Shift ends (optional)" type="time" required={false} defaultValue={driver?.shiftEndTime || ""} /></div>
-      <p className="trip-meta">Leave both shift fields empty for no restriction. Overnight shifts such as 22:00–06:00 are supported.</p>
+      <p className="trip-meta">Shift hours are for reference. Trips can be assigned outside these hours.</p>
       <Field name="timeZone" label="Timezone" list="time-zones" defaultValue={driver?.timeZone || defaultTimeZone} /><datalist id="time-zones"><option value="Asia/Kolkata" /><option value="Asia/Dubai" /><option value="Europe/London" /><option value="America/New_York" /></datalist>
       <div className="grid-2"><Field name="dutyHours" label="Daily duty hours" type="number" min={0} max={24} defaultValue={Math.floor(duty / 60)} /><Field name="dutyMinutes" label="Additional minutes" type="number" min={0} max={59} defaultValue={duty % 60} /></div>
       <p className="trip-meta">{formatDuty(duty)} per day (1 minute to 24 hours).</p>

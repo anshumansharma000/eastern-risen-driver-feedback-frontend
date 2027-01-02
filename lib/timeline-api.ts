@@ -86,7 +86,7 @@ export const adminTimeline = {
         { method: 'POST', body: JSON.stringify(body) },
     ),
     revoke: (booking: string, driver: string) => apiRequest<void>(adminBase + `/bookings/${enc(booking)}/drivers/${enc(driver)}/link`, { method: 'DELETE', cache: 'no-store' }),
-    progress: (id: string, status: Exclude<OperationalStatus, 'UNKNOWN'>, reason: string) => adminData<{
+    progress: (id: string, status: Exclude<OperationalStatus, 'UNKNOWN'> | 'AUTO', reason: string) => adminData<{
         tripId: string;
         status: OperationalStatus;
     }>(`/trips/${enc(id)}/progress`, { method: 'PATCH', body: JSON.stringify({ status, reason }) }),

@@ -103,7 +103,7 @@ function DriverBooking({ access, bookingId, initialScope = '' }: {
             setScope(identity);
             if (access.method === 'LINK')
                 rememberDriverScope(identity);
-            setSelected(previous => next.trips.some(t => t.id === previous) ? previous : next.trips.find(t => !['COMPLETED', 'CANCELLED'].includes(t.operationalStatus))?.id || next.trips[0]?.id || '');
+            setSelected(previous => next.trips.some(t => t.id === previous) ? previous : next.trips.find(t => t.operationalStatus !== 'CANCELLED' && t.reportedStatus !== 'COMPLETED')?.id || next.trips[0]?.id || '');
             setUnavailable(false);
             setNeedsSignIn(false);
             setUpdated(new Date().toISOString());
@@ -157,7 +157,8 @@ function DriverBooking({ access, bookingId, initialScope = '' }: {
     const trip = context?.trips.find(t => t.id === selected);
     const pending = items.filter(i => i.state !== 'Sent');
     const latestSaved = items.find(i => i.id === lastSavedId);
-    const allowed = trip ? actionsFor(trip.operationalStatus) : [];
+    const reportingStatus = trip?.operationalStatus === 'CANCELLED' ? 'CANCELLED' : trip?.reportedStatus ?? 'SCHEDULED';
+    const allowed = trip ? actionsFor(reportingStatus) : [];
     const completionPending = !!trip && pending.some(i => i.draft.tripId === trip.id && i.draft.assignmentVersion === trip.assignmentVersion && i.draft.type === 'TRIP_COMPLETED');
     const reportingClosed = !!context && Date.parse(context.reportingClosesAt) < now;
     function open(type: TimelineEventType, original?: TimelineEvent) { if (!trip)
@@ -205,10 +206,10 @@ function DriverBooking({ access, bookingId, initialScope = '' }: {
                 <p className="driver-trip-meta"><FeedbackIcon name="clock"/><span className="driver-schedule">{formatTripRange(trip.scheduledAt, trip.scheduledEndAt)}</span></p>
                 <p className="driver-trip-meta"><FeedbackIcon name="vehicle"/><span>{trip.vehicle.displayName} · {trip.vehicle.registrationNumber}</span></p>
                 {reportingClosed ? <p className="alert">Reporting has closed. Ask your admin to extend access.</p> : <>
-                    <p>{['COMPLETED', 'CANCELLED'].includes(trip.operationalStatus) ? 'This assignment is closed. You can still add notes and photos during the reporting period.' : 'Post updates for every journey and stop covered by this assignment. You can use the same update type again.'}</p>
+                    <p>{['COMPLETED', 'CANCELLED'].includes(reportingStatus) ? 'This assignment is closed. You can still add notes and photos during the reporting period.' : 'Post updates for every journey and stop covered by this assignment. You can use the same update type again.'}</p>
                     <button className="button driver-primary-action" disabled={busy || completionPending} onClick={() => open('NOTE')}>Post update</button>
                     {completionPending && <p role="status">Final completion is waiting to send. Resolve it in saved updates before posting more journey updates.</p>}
-                    {allowed.includes('TRIP_COMPLETED') && <details className="driver-disclosure"><summary>Finish assignment</summary><p>Use this only when all journeys covered by the selected assignment are finished. For an individual journey, post a passenger drop-off update.</p><button className="button button-secondary" disabled={busy || completionPending} onClick={() => open('TRIP_COMPLETED')}>Finish all assigned journeys</button></details>}
+                    {allowed.includes('TRIP_COMPLETED') && <details className="driver-disclosure"><summary>Report completion</summary><p>Use this only when all journeys covered by the selected assignment are finished. For an individual journey, post a passenger drop-off update.</p><button className="button button-secondary" disabled={busy || completionPending} onClick={() => open('TRIP_COMPLETED')}>Report assignment completion</button></details>}
                 </>}
             </article>}
         </>}
@@ -320,7 +321,7 @@ function Composer({ draft, startsAt, route, busy, onSave, onClose, initialFiles 
     } }
     const needsContent = ['NOTE', 'DELAY', 'CORRECTION'].includes(eventType);
     const finalAction = eventType === 'TRIP_COMPLETED' || eventType === 'CORRECTION';
-    const updateTypes = actionsFor(route?.operationalStatus || 'SCHEDULED').filter(type => type !== 'TRIP_COMPLETED');
+    const updateTypes = actionsFor(route?.operationalStatus === 'CANCELLED' ? 'CANCELLED' : route?.reportedStatus ?? 'SCHEDULED').filter(type => type !== 'TRIP_COMPLETED');
     const title = finalAction ? eventLabels[eventType] : 'Post update';
     const noteField = <div className="field"><label htmlFor="event-note">{eventType === 'CORRECTION' ? 'Corrected note (optional)' : 'Note (optional)'}</label><textarea className="textarea" id="event-note" maxLength={4000} placeholder="e.g. Hotel to airport — passengers dropped off" value={note} onChange={e => setNote(e.target.value)}/></div>;
     return <Modal onDismiss={onClose}><form className="dialog update-composer" role="dialog" aria-modal="true" aria-labelledby="composer-title" onSubmit={submit}><header className="composer-header"><h2 id="composer-title" tabIndex={-1}>{title}</h2><p>{route?.pickupLocation} → {route?.destination}</p><p>{formatDateTime(draft.occurredAt)}</p></header>{!finalAction && <div className="field"><label htmlFor="update-type">What happened?</label><select className="select" id="update-type" value={eventType} onChange={e => setEventType(e.target.value as TimelineEventType)}>{updateTypes.map(type => <option key={type} value={type}>{eventLabels[type]}</option>)}</select></div>}{eventType === 'TRIP_COMPLETED' ? <div><p>This finishes all journeys covered by this assignment. Later journey updates will require an admin to reopen it. Other assignments in this booking stay separate.</p><label><input type="checkbox" required checked={confirmed} onChange={e => setConfirmed(e.target.checked)}/> All journeys for this assignment are finished</label></div> : !needsContent && <p>Record this update for the selected assignment. Add a note to describe the journey or stop.</p>}{eventType === 'CORRECTION' && <div className="field"><label htmlFor="correction-reason">Why are you correcting this update?</label><textarea className="textarea" id="correction-reason" maxLength={1000} required value={reason} onChange={e => setReason(e.target.value)}/></div>}{noteField}<div className="composer-details">
@@ -352,5 +353,5 @@ function Composer({ draft, startsAt, route, busy, onSave, onClose, initialFiles 
             </li>)}
         </ul>}
     </div>
-    <details className="driver-disclosure"><summary>Location (optional)</summary><div className="timeline-actions"><button type="button" className="button button-secondary" disabled={locBusy || busy} onClick={() => void capture()}>Include my location</button>{location && <button type="button" className="button button-secondary" onClick={() => { setLocation(undefined); setLocMessage('Location omitted.'); }}>Remove location</button>}</div><p role="status">{locBusy ? 'Capturing location…' : locMessage}</p></details></div>{error && <p className="alert" role="alert">{error}</p>}<div className="dialog-actions"><button type="button" className="button button-secondary" disabled={busy} onClick={onClose}>Cancel</button><button className="button" disabled={busy || locBusy || (eventType === 'TRIP_COMPLETED' && !confirmed)}>{busy ? 'Saving…' : eventType === 'TRIP_COMPLETED' ? 'Finish assignment' : 'Save update'}</button></div></form></Modal>;
+    <details className="driver-disclosure"><summary>Location (optional)</summary><div className="timeline-actions"><button type="button" className="button button-secondary" disabled={locBusy || busy} onClick={() => void capture()}>Include my location</button>{location && <button type="button" className="button button-secondary" onClick={() => { setLocation(undefined); setLocMessage('Location omitted.'); }}>Remove location</button>}</div><p role="status">{locBusy ? 'Capturing location…' : locMessage}</p></details></div>{error && <p className="alert" role="alert">{error}</p>}<div className="dialog-actions"><button type="button" className="button button-secondary" disabled={busy} onClick={onClose}>Cancel</button><button className="button" disabled={busy || locBusy || (eventType === 'TRIP_COMPLETED' && !confirmed)}>{busy ? 'Saving…' : eventType === 'TRIP_COMPLETED' ? 'Report completion' : 'Save update'}</button></div></form></Modal>;
 }

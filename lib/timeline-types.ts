@@ -33,6 +33,7 @@ export interface DriverBookingContext {
             displayName: string;
         };
         operationalStatus: OperationalStatus;
+        reportedStatus?: OperationalStatus | null;
         startedAt: string | null;
         completedAt: string | null;
     }>;
@@ -94,6 +95,7 @@ export interface TripOverviewRow {
     pickupLocation: string;
     destination: string;
     operationalStatus: OperationalStatus;
+    manualStatus?: boolean;
     startedAt: string | null;
     completedAt: string | null;
     latestUpdate: {

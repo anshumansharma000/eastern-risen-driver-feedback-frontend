@@ -1,5 +1,7 @@
 "use client";
 
+import { progressLabels } from "@/lib/timeline-rules";
+import { useVisibleRefresh } from "./timeline-feed";
 import { detailWithList } from "@/lib/admin-list-navigation";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -74,6 +76,7 @@ export function AdminTrips() {
   const [backendSummary,setBackendSummary]=useState<NormalizedFieldError[]>([]);
   const [pendingArchive, setPendingArchive] = useState<Trip | null>(null);
 
+  useVisibleRefresh(list.refetch, 30000, !dialog && !pendingArchive && !busy);
   const loadOptions = useCallback(async () => {
     setError(null);
     try {
@@ -90,7 +93,7 @@ export function AdminTrips() {
 
   useEffect(() => { queueMicrotask(() => void loadOptions()); }, [loadOptions]);
   useEffect(()=>{
-    const ids=[...new Set((list.items??[]).map(trip=>trip.engagementId).filter((id):id is string=>Boolean(id)))];
+    const ids=[...new Set((list.items??[]).filter(trip=>trip.engagementStatus===undefined).map(trip=>trip.engagementId).filter((id):id is string=>Boolean(id)))];
     let active=true;
     queueMicrotask(()=>{if(active)setEngagementStatuses({})});
     if(!ids.length)return()=>{active=false};
@@ -171,9 +174,9 @@ export function AdminTrips() {
     {list.items === null && !list.error && <LoadingCards />}
     {list.items?.length === 0 && !error && !list.error && <EmptyState title="No trips match this view">Create a journey or adjust the operational filters.</EmptyState>}
     {list.items && list.items.length > 0 && <section className="trip-list" aria-busy={list.loading}>{list.items.map((trip) => {
-      const engagementStatus=trip.engagementId?engagementStatuses[trip.engagementId]:undefined;
+      const engagementStatus=trip.engagementStatus ?? (trip.engagementId?engagementStatuses[trip.engagementId]:undefined);
       const state=trip.status==="ARCHIVED"?tripStatus.ARCHIVED:engagementStatus?tripStatus[engagementStatus]:{label:trip.engagementId?"Checking feedback…":"No journey group",tone:"neutral"};
-      return <article className="card trip-card" key={trip.id}><div className="trip-card-head"><div><span className="eyebrow">{tripSource[trip.creationSource]}</span><h3><Link className="text-link" href={detailWithList(`/admin/bookings/detail?bookingId=${encodeURIComponent(trip.booking.id)}`, "trips", search.parameters)}>{trip.booking.bookingReference}</Link></h3><span className="trip-meta">{trip.booking.passengerName} · {formatTripRange(trip.scheduledAt, trip.scheduledEndAt)} · {trip.driver.displayName} · {trip.vehicle.displayName}</span>{trip.engagementId&&<small className="field-help">Manage feedback for this journey group in the booking</small>}</div><StatusBadge label={state.label} tone={state.tone} /></div><div className="route"><div className="route-line"><i className="route-dot" /><i className="route-dot" /></div><div className="route-points"><span><small>Pickup</small>{trip.pickupLocation}</span><span><small>Destination</small>{trip.destination}</span></div></div>{trip.status !== "ARCHIVED" && <div className="trip-actions">{trip.engagementId&&<Link className="button button-secondary" href={detailWithList(`/admin/bookings/detail?bookingId=${encodeURIComponent(trip.booking.id)}`, "trips", search.parameters)}>View booking</Link>}{engagementStatus === "READY" && <button className="button button-secondary" disabled={busy} onClick={() => openDialog({ mode: "edit", trip })}>Edit trip</button>}<button className="button button-secondary" disabled={busy} onClick={() => setPendingArchive(trip)}>Archive trip</button></div>}</article>;
+      return <article className="card trip-card" key={trip.id}><div className="trip-card-head"><div><span className="eyebrow">{tripSource[trip.creationSource]}</span><h3><Link className="text-link" href={detailWithList(`/admin/bookings/detail?bookingId=${encodeURIComponent(trip.booking.id)}`, "trips", search.parameters)}>{trip.booking.bookingReference}</Link></h3><span className="trip-meta">{trip.booking.passengerName} · {formatTripRange(trip.scheduledAt, trip.scheduledEndAt)} · {trip.driver.displayName} · {trip.vehicle.displayName}</span>{trip.engagementId&&<small className="field-help">Manage feedback for this journey group in the booking</small>}</div><div>{trip.operationalStatus && <StatusBadge label={progressLabels[trip.operationalStatus]} tone="neutral" />}<StatusBadge label={state.label} tone={state.tone} /></div></div><div className="route"><div className="route-line"><i className="route-dot" /><i className="route-dot" /></div><div className="route-points"><span><small>Pickup</small>{trip.pickupLocation}</span><span><small>Destination</small>{trip.destination}</span></div></div>{trip.status !== "ARCHIVED" && <div className="trip-actions">{trip.engagementId&&<Link className="button button-secondary" href={detailWithList(`/admin/bookings/detail?bookingId=${encodeURIComponent(trip.booking.id)}`, "trips", search.parameters)}>View booking</Link>}{engagementStatus === "READY" && <button className="button button-secondary" disabled={busy} onClick={() => openDialog({ mode: "edit", trip })}>Edit trip</button>}<button className="button button-secondary" disabled={busy} onClick={() => setPendingArchive(trip)}>Archive trip</button></div>}</article>;
     })}</section>}
     {list.pagination && <PaginationControl {...list.pagination} page={search.page} loading={list.loading} onPageChange={(page) => search.setPage(page, totalPages(list.pagination!.total, list.pagination!.pageSize))} onPageSizeChange={search.setPageSize} />}
     {dialog && <Modal onDismiss={() => !busy && setDialog(null)}><TripForm mode={dialog.mode} trip={dialog.mode === "edit" ? dialog.trip : undefined} bookings={bookings} drivers={drivers} vehicles={vehicles} busy={busy} error={dialogError} fieldErrors={fieldErrors} backendSummary={backendSummary} onCancel={() => setDialog(null)} onSubmit={submit} /></Modal>}
